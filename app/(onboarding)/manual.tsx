@@ -1,4 +1,3 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { MasariLiveAudio } from '@/modules/masari-live-audio';
 import { useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -13,10 +12,6 @@ import {
   LoadingSkeleton,
 } from '@/components/ui';
 import { useAuth } from '@/features';
-import {
-  mergeRegistrationIntoEmptyProfileFields,
-  studentRegistrationRepository,
-} from '@/features/auth/studentRegistration';
 import { AboutMeSectionCard } from '@/features/onboarding/components/AboutMeSectionCard';
 import { StudentProfileForm } from '@/features/onboarding/components/StudentProfileForm';
 import { onboardingApi } from '@/services/onboardingApi';
@@ -25,8 +20,6 @@ import type {
   MasariStudentProfile,
   UploadedCvSummary,
 } from '@/types/onboarding';
-
-const regRepo = studentRegistrationRepository(AsyncStorage);
 
 export default function ManualOnboardingScreen(): React.JSX.Element {
   const { t } = useTranslation('common');
@@ -57,9 +50,8 @@ export default function ManualOnboardingScreen(): React.JSX.Element {
     setErrorMsg(null);
     try {
       const res = await onboardingApi.getProfile();
-      const reg = await regRepo.loadForEmail(res.profile.email).catch(() => null);
       setCvs(res.cv_documents);
-      handleProfileUpdate(mergeRegistrationIntoEmptyProfileFields(res.profile, reg));
+      handleProfileUpdate(res.profile);
     } catch (error) {
       setErrorMsg(
         error instanceof Error && error.message
@@ -81,13 +73,12 @@ export default function ManualOnboardingScreen(): React.JSX.Element {
     let active = true;
     onboardingApi
       .getProfile()
-      .then(async (res) => {
-        const reg = await regRepo.loadForEmail(res.profile.email).catch(() => null);
+      .then((res) => {
         if (!active) return;
         fetchedUidRef.current = userUid;
         setErrorMsg(null);
         setCvs(res.cv_documents);
-        handleProfileUpdate(mergeRegistrationIntoEmptyProfileFields(res.profile, reg));
+        handleProfileUpdate(res.profile);
       })
       .catch((error: unknown) => {
         if (!active) return;

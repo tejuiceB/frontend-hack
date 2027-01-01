@@ -42,7 +42,8 @@
     },
     "android": {
       "package": "ae.masari.mobile",
-      "versionCode": 5,
+      "googleServicesFile": "./google-services.json",
+      "versionCode": 9,
       "blockedPermissions": ["android.permission.SYSTEM_ALERT_WINDOW"],
       "permissions": [
         "android.permission.RECORD_AUDIO",
@@ -120,6 +121,7 @@
       ],
       "expo-web-browser",
       "./plugins/withWindowsCmakePathFix",
+      "./plugins/withFirebaseKotlinVersion",
       "./plugins/withUnsignedRelease",
       "./plugins/withExpoCameraRotationFix",
       [
@@ -128,6 +130,8 @@
           "iosUrlScheme": "com.googleusercontent.apps.761757836184-4unah6hchnpqot83gp0vlqllr0qi7rm0"
         }
       ],
+        "@react-native-firebase/app",
+        "@react-native-firebase/auth",
       "expo-sharing"
     ],
     "experiments": {

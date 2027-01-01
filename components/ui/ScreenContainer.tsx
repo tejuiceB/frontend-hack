@@ -40,7 +40,11 @@ export function ScreenContainer({
       keyboardShouldPersistTaps="handled"
       contentContainerStyle={[
         styles.content,
-        { paddingHorizontal: horizontalPadding, paddingVertical: theme.spacing.md },
+        {
+          paddingHorizontal: horizontalPadding,
+          paddingTop: theme.spacing.md,
+          paddingBottom: Math.max(theme.spacing.lg, 28),
+        },
         contentStyle,
       ]}>
       {children}

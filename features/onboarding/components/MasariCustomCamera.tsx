@@ -144,7 +144,7 @@ export function MasariCustomCamera({
 
       onCapture({
         uri: finalUri,
-        name: `masari-portrait-${Date.now()}.jpg`,
+        name: `TawteenPro-portrait-${Date.now()}.jpg`,
         mimeType: 'image/jpeg',
         width: finalWidth,
         height: finalHeight,

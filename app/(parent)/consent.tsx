@@ -1,108 +1,207 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Redirect, useRouter, type Href } from 'expo-router';
-import React from 'react';
+import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, Switch, View } from 'react-native';
 
 import {
   AppHeader,
   AppText,
-  LoadingSkeleton,
+  FilterChip,
   PrimaryButton,
   ScreenContainer,
   SecondaryButton,
   StatusBadge,
 } from '@/components/ui';
+import { useAuth } from '@/features';
 import {
-  findInvitationForParent,
-  parentPortalRepository,
-  type ParentPortalAction,
-} from '@/features/parent/parentPortalRepository';
+  useParentSessionStore,
+  type PendingParentClaim,
+} from '@/features/parent/parentSessionStore';
 import { useAppLocale } from '@/hooks/useAppLocale';
+import { consentApi } from '@/services/consentApi';
+import { signOutParentPhone } from '@/services/parentPhoneAuth';
 import { masariColors, masariRadii, masariShadows } from '@/styles/tokens';
 
-const portalRepo = parentPortalRepository(AsyncStorage);
+const WEB_JUDGE_DEMO_CLAIM: PendingParentClaim = {
+  studentUid: 'demo-amna',
+  studentName: 'Amna Al Mansoori',
+  studentAge: 17,
+  adultMonitoringEnabled: true,
+  consentStatus: 'pending',
+  inviteCode: 'DEMO-JUDGE-PREVIEW',
+};
 
 export default function ParentConsentScreen(): React.JSX.Element {
   const { t } = useTranslation('common');
   const locale = useAppLocale();
   const router = useRouter();
-  const qc = useQueryClient();
+  const { session } = useAuth();
+  const isWebJudgeDemo =
+    Platform.OS === 'web' && session?.providerId === 'anonymous';
 
-  const portalQuery = useQuery({
-    queryKey: ['parent-portal-v1'],
-    queryFn: () => portalRepo.load(),
-  });
+  const idToken = useParentSessionStore((s) => s.idToken);
+  const pendingClaim = useParentSessionStore((s) => s.pendingClaim);
+  const setPendingClaim = useParentSessionStore((s) => s.setPendingClaim);
+  const setStudents = useParentSessionStore((s) => s.setStudents);
+  const clearParentSession = useParentSessionStore((s) => s.clearParentSession);
 
-  const mutation = useMutation({
-    mutationFn: (action: ParentPortalAction) => portalRepo.save(action),
-    onSuccess: (nextState) => {
-      qc.setQueryData(['parent-portal-v1'], nextState);
-    },
-  });
+  const [relationshipRole, setRelationshipRole] = useState<'mother' | 'father' | 'guardian'>('guardian');
+  const [relationshipAttested, setRelationshipAttested] = useState(true);
+  const [declinedDone, setDeclinedDone] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  if (portalQuery.isPending) {
-    return (
-      <ScreenContainer scrollable>
-        <LoadingSkeleton rows={4} />
-      </ScreenContainer>
-    );
-  }
+  const activeClaim = pendingClaim ?? (isWebJudgeDemo ? WEB_JUDGE_DEMO_CLAIM : null);
 
-  const state = portalQuery.data;
-  const parent = state?.activeParent ?? null;
-  const invite = state ? findInvitationForParent(state, parent) : null;
-
-  if (!parent || !parent.otpVerified || !invite) {
+  if ((!idToken && !isWebJudgeDemo) || !activeClaim) {
     return <Redirect href={'/(parent)/auth' as Href} />;
   }
 
+  const isAdult =
+    typeof activeClaim.studentAge === 'number' && activeClaim.studentAge >= 18;
   const adultBlocked =
-    invite.ageGroup === '18_plus' && !invite.adultMonitoringEnabled;
+    isAdult && activeClaim.adultMonitoringEnabled === false;
 
-  const handleDecision = async (decision: 'approved' | 'declined') => {
-    await mutation.mutateAsync({ type: 'submitConsent', decision });
-    if (decision === 'approved') {
-      router.replace('/(parent)/dashboard' as Href);
+  const handleDecision = async (approved: boolean) => {
+    if (approved && !relationshipAttested) {
+      setErrorMsg(
+        locale.isRTL
+          ? 'يرجى تأكيد صلة القرابة القانونية للموافقة.'
+          : 'Please confirm that you are the student’s parent or legal guardian.',
+      );
+      return;
     }
+    if (isWebJudgeDemo && !idToken) {
+      if (approved) {
+        router.replace('/(parent)/dashboard' as Href);
+      } else {
+        setDeclinedDone(true);
+      }
+      return;
+    }
+    if (!idToken) return;
+    setBusy(true);
+    setErrorMsg(null);
+    try {
+      await consentApi.decide(
+        activeClaim.studentUid,
+        approved,
+        relationshipAttested,
+        idToken,
+      );
+      const refreshed = await consentApi.parentStudents(idToken);
+      setStudents(refreshed.students);
+      if (approved) {
+        setPendingClaim(null);
+        router.replace('/(parent)/dashboard' as Href);
+      } else {
+        setDeclinedDone(true);
+      }
+    } catch (err: unknown) {
+      setErrorMsg(
+        err instanceof Error && err.message
+          ? err.message
+          : locale.isRTL
+            ? 'تعذّر حفظ القرار. يرجى المحاولة مرة أخرى.'
+            : 'Could not save your consent decision. Please try again.',
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleSignOut = async () => {
+    if (isWebJudgeDemo && !idToken) {
+      router.replace('/(parent)/dashboard' as Href);
+      return;
+    }
+    await signOutParentPhone().catch(() => undefined);
+    clearParentSession();
+    router.replace('/(auth)/login');
   };
 
   return (
     <ScreenContainer scrollable edges={['top', 'bottom', 'left', 'right']} contentStyle={styles.container}>
       <AppHeader
         title={t('parentPortal.consentTitle')}
-        onBack={() => router.replace('/(parent)/auth' as Href)}
+        onBack={() =>
+          router.replace(
+            (isWebJudgeDemo && !idToken
+              ? '/(parent)/dashboard'
+              : '/(parent)/auth') as Href,
+          )
+        }
         backLabel={locale.isRTL ? 'رجوع' : 'Back'}
       />
 
       <View style={styles.body}>
         <View style={[styles.card, masariShadows.card]}>
           <View style={[styles.rowBetween, { flexDirection: locale.rowDirection }]}>
-            <AppText variant="subtitle" weight="700">
-              {invite.studentName}
+            <AppText variant="subtitle" weight="700" style={styles.flexOne}>
+              {activeClaim.studentName}
             </AppText>
             <StatusBadge
-              tone={invite.ageGroup === '15_17' ? 'primary' : 'violet'}
+              tone={isAdult ? 'violet' : 'primary'}
               label={
-                invite.ageGroup === '15_17'
-                  ? t('parentPortal.age15_17')
-                  : t('parentPortal.age18Plus')
+                isAdult
+                  ? t('parentPortal.age18Plus')
+                  : t('parentPortal.age15_17')
               }
             />
           </View>
 
-          <AppText variant="bodySmall" muted style={{ textAlign: locale.textAlignStart }}>
-            {t('parentPortal.inviteCodeLabel')}: {invite.inviteCode}
-          </AppText>
+          {activeClaim.inviteCode ? (
+            <AppText variant="bodySmall" muted style={{ textAlign: locale.textAlignStart }}>
+              {t('parentPortal.inviteCodeLabel')}: {activeClaim.inviteCode}
+            </AppText>
+          ) : null}
 
-          <View style={styles.noticeBox}>
+          <View style={[styles.noticeBox, { flexDirection: locale.rowDirection }]}>
             <Ionicons name="eye-outline" size={20} color={masariColors.primary} />
             <AppText variant="bodySmall" style={{ flex: 1, textAlign: locale.textAlignStart }}>
               {t('parentPortal.consentReadOnlyNotice')}
             </AppText>
           </View>
+
+          <AppText variant="caption" weight="700" style={{ textAlign: locale.textAlignStart }}>
+            {t('parentPortal.relationship')}
+          </AppText>
+          <View style={[styles.chipsRow, { flexDirection: locale.rowDirection }]}>
+            <FilterChip
+              label={t('parentPortal.relMother')}
+              selected={relationshipRole === 'mother'}
+              onPress={() => setRelationshipRole('mother')}
+            />
+            <FilterChip
+              label={t('parentPortal.relFather')}
+              selected={relationshipRole === 'father'}
+              onPress={() => setRelationshipRole('father')}
+            />
+            <FilterChip
+              label={t('parentPortal.relGuardian')}
+              selected={relationshipRole === 'guardian'}
+              onPress={() => setRelationshipRole('guardian')}
+            />
+          </View>
+
+          <View style={[styles.attestRow, { flexDirection: locale.rowDirection }]}>
+            <Switch
+              value={relationshipAttested}
+              onValueChange={setRelationshipAttested}
+            />
+            <AppText variant="caption" style={{ flex: 1, textAlign: locale.textAlignStart }}>
+              {locale.isRTL
+                ? 'أقر بأنني ولي أمر هذا الطالب أو وصيه القانوني ومخوّل باتخاذ هذا القرار.'
+                : 'I confirm that I am this student’s parent or legal guardian and authorized to make this decision.'}
+            </AppText>
+          </View>
+
+          {errorMsg ? (
+            <AppText variant="caption" accessibilityRole="alert" style={{ color: masariColors.error }}>
+              {errorMsg}
+            </AppText>
+          ) : null}
 
           {adultBlocked ? (
             <View style={styles.declinedBox}>
@@ -110,7 +209,7 @@ export default function ParentConsentScreen(): React.JSX.Element {
                 {t('parentPortal.adultToggleDesc')}
               </AppText>
             </View>
-          ) : invite.consentStatus === 'declined' ? (
+          ) : declinedDone || activeClaim.consentStatus === 'declined' ? (
             <View style={styles.declinedBox}>
               <AppText variant="bodySmall" weight="600" style={{ color: masariColors.error }}>
                 {t('parentPortal.declinedNotice')}
@@ -120,19 +219,20 @@ export default function ParentConsentScreen(): React.JSX.Element {
             <View style={styles.actions}>
               <PrimaryButton
                 icon="checkmark-circle-outline"
-                loading={mutation.isPending}
+                loading={busy}
+                disabled={busy || !relationshipAttested}
                 label={t('parentPortal.approveBtn')}
                 onPress={() => {
-                  void handleDecision('approved');
+                  void handleDecision(true);
                 }}
               />
               <SecondaryButton
                 destructive
                 icon="close-circle-outline"
-                disabled={mutation.isPending}
+                disabled={busy}
                 label={t('parentPortal.declineBtn')}
                 onPress={() => {
-                  void handleDecision('declined');
+                  void handleDecision(false);
                 }}
               />
             </View>
@@ -143,9 +243,7 @@ export default function ParentConsentScreen(): React.JSX.Element {
             icon="log-out-outline"
             label={t('parentPortal.signOutParent')}
             onPress={() => {
-              void mutation.mutateAsync({ type: 'signOutParent' }).then(() => {
-                router.replace('/(auth)/login');
-              });
+              void handleSignOut();
             }}
           />
         </View>
@@ -156,7 +254,8 @@ export default function ParentConsentScreen(): React.JSX.Element {
 
 const styles = StyleSheet.create({
   container: { paddingHorizontal: 0, paddingVertical: 0, maxWidth: '100%' },
-  body: { padding: 20, gap: 16, maxWidth: 560, width: '100%', alignSelf: 'center' },
+  body: { padding: 20, gap: 16, maxWidth: 560, width: '100%', alignSelf: 'center', paddingBottom: 36 },
+  flexOne: { flex: 1, minWidth: 140 },
   card: {
     backgroundColor: masariColors.surface,
     borderRadius: masariRadii.lg,
@@ -166,12 +265,20 @@ const styles = StyleSheet.create({
     gap: 14,
   },
   rowBetween: {
+    flexWrap: 'wrap',
     justifyContent: 'space-between',
     alignItems: 'center',
     gap: 10,
   },
+  chipsRow: {
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  attestRow: {
+    alignItems: 'center',
+    gap: 10,
+  },
   noticeBox: {
-    flexDirection: 'row',
     alignItems: 'flex-start',
     gap: 10,
     backgroundColor: masariColors.softSage,

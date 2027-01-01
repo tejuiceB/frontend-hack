@@ -4,7 +4,11 @@ import { useQuery } from '@tanstack/react-query';
 import { AppText, SecondaryButton } from '@/components/ui';
 import { useAppLocale } from '@/hooks/useAppLocale';
 import { apiClient } from '@/services/apiClient';
-import { homepageApi, isOpportunityVerified } from '@/services/homepageApi';
+import {
+  homepageApi,
+  isOpportunityVerified,
+  type VerifiedOpportunityItem,
+} from '@/services/homepageApi';
 import { useStudentWorkspaceStore } from '@/store/useStudentWorkspaceStore';
 
 import { profileRecommendationKey } from '@/services/profileEditing';
@@ -70,6 +74,8 @@ export function OpportunityWatch() {
 type Programme = {
   id: string;
   title: string;
+  employer?: string;
+  description?: string;
   status: string;
   verification_status?: string;
   source_retrieval_status?: string;
@@ -77,6 +83,13 @@ type Programme = {
   application_url?: string;
   deadline?: string;
 };
+
+function isOfficialNafisRecord(p: Programme): boolean {
+  return /\bnafis\b|نافس/i.test(
+    [p.title, p.employer, p.description, p.source_url].filter(Boolean).join(' '),
+  );
+}
+
 export function NafisProgrammes({compact=false,search='',onSeeAll}:{compact?:boolean;search?:string;onSeeAll?:()=>void} = {}) {
   const { isRTL } = useAppLocale();
   const owner = useStudentWorkspaceStore((s) => s.ownerUid);
@@ -90,7 +103,14 @@ export function NafisProgrammes({compact=false,search='',onSeeAll}:{compact?:boo
     enabled: !!owner,
   });
   const [linkError, setLinkError] = useState(false);
-  const matches = result.data?.opportunities.filter(p => ['active','recurring'].includes(p.status) && p.verification_status === 'verified' && p.source_retrieval_status === 'success' && p.title.toLowerCase().includes(search.trim().toLowerCase()));
+  const matches = result.data?.opportunities.filter(
+    (p) =>
+      ['active', 'recurring'].includes(p.status) &&
+      p.verification_status === 'verified' &&
+      p.source_retrieval_status === 'success' &&
+      isOfficialNafisRecord(p) &&
+      p.title.toLowerCase().includes(search.trim().toLowerCase()),
+  );
   return (
     <View style={{ gap: 8 }}>
       <AppText variant="subtitle" weight="700">
@@ -154,15 +174,56 @@ export function UniversityScholarships({
 } = {}) {
   const { isRTL } = useAppLocale();
   const owner = useStudentWorkspaceStore((s) => s.ownerUid);
+  const profileKey = useStudentWorkspaceStore((s) =>
+    s.profile ? profileRecommendationKey({ ...s.profile }) : '',
+  );
   const recommended = useStudentWorkspaceStore((s) => s.recommendedOpportunities);
-  const loading = useStudentWorkspaceStore((s) => s.loadingRecommendations);
+  const loadingRecs = useStudentWorkspaceStore((s) => s.loadingRecommendations);
+  const navQuery = useQuery({
+    queryKey: ['nafis-programmes', owner, profileKey],
+    queryFn: () =>
+      apiClient.request<{ opportunities: Programme[] }>(
+        '/api/v1/nafis-navigator/opportunities',
+      ),
+    enabled: !!owner,
+  });
   const [linkError, setLinkError] = useState(false);
 
+  const navScholarships: VerifiedOpportunityItem[] = (
+    navQuery.data?.opportunities ?? []
+  )
+    .filter(
+      (p) =>
+        ['active', 'recurring'].includes(p.status) &&
+        p.verification_status === 'verified' &&
+        p.source_retrieval_status === 'success' &&
+        !isOfficialNafisRecord(p),
+    )
+    .map((p) => ({
+      id: p.id,
+      title: p.title,
+      organization: p.employer,
+      category: 'scholarship',
+      verification_status: 'verified',
+      official_url: p.source_url,
+      application_url: p.application_url,
+      deadline: p.deadline,
+    }));
+
+  const seenIds = new Set<string>();
   const scholarships = owner
-    ? recommended.filter(
-        (item) => exploreKind(item) === 'scholarship' && isOpportunityVerified(item),
-      )
+    ? [
+        ...recommended.filter(
+          (item) => exploreKind(item) === 'scholarship' && isOpportunityVerified(item),
+        ),
+        ...navScholarships,
+      ].filter((item) => {
+        if (seenIds.has(item.id)) return false;
+        seenIds.add(item.id);
+        return true;
+      })
     : [];
+  const loading = loadingRecs || navQuery.isPending;
 
   return (
     <View style={{ gap: 8 }}>

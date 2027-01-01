@@ -18,7 +18,8 @@ export function SiteFrame({ children }: React.PropsWithChildren) {
   const tab = useStudentWorkspaceStore(s => s.activeTab);
   const ar = language === 'ar', path = usePathname();
   const publicPage = ['/language', '/login', '/sample-lesson'].includes(path);
-  const ready = !publicPage && status === 'authenticated' && session?.onboardingCompleted && session.photoStepCompleted;
+  const isParentWorkspace = path === '/dashboard' || path === '/consent' || path.startsWith('/parent-');
+  const ready = (!publicPage && status === 'authenticated' && session?.onboardingCompleted && session.photoStepCompleted) || isParentWorkspace;
   const lastRefreshedAt = useDailyFeedRefresh(
     status === 'authenticated' && !isSigningOut && session?.onboardingCompleted && session.photoStepCompleted ? session.uid : null,
     ar ? 'تعذّر تحديث التوصيات. سنحاول مجددًا.' : 'Could not refresh recommendations. We will retry.',
@@ -36,7 +37,17 @@ export function SiteFrame({ children }: React.PropsWithChildren) {
       <div className="atlas-topbar-actions">
         {session?.providerId === 'anonymous' && <span className="desk-badge">{ar ? 'ملف تجريبي' : 'Demo profile'}</span>}
         {ready ? <button ref={toggle} type="button" className="atlas-menu-toggle desk-action" aria-expanded={expanded} aria-controls="atlas-navigation" aria-label={ar ? 'التنقل' : 'Navigation'} onClick={() => setExpanded(!expanded)}><Ionicons aria-hidden name={expanded ? 'close-outline' : 'menu-outline'} size={22} color="currentColor" /><span className="atlas-action-label">{ar ? 'التنقل' : 'Navigation'}</span></button> : <Link href={path === '/sample-lesson' ? '/' : '../sample-lesson'} asChild><a>{ar ? 'استكشف TawteenPro' : 'Explore TawteenPro'}</a></Link>}
-        <button className="ms-lang" type="button" lang={ar ? 'en' : 'ar'} onClick={() => void setLanguage(ar ? 'en' : 'ar', { syncBackend: status === 'authenticated' })}>{ar ? 'English' : 'العربية'}</button>
+        <button className="ms-lang" type="button" lang={ar ? 'en' : 'ar'} onClick={() => {
+          const nextLang = ar ? 'en' : 'ar';
+          void setLanguage(nextLang, { syncBackend: status === 'authenticated' }).then(() => {
+            if (status === 'authenticated' && session?.uid) {
+              const ws = useStudentWorkspaceStore.getState();
+              if (typeof ws.refreshDashboard === 'function') {
+                void ws.refreshDashboard(session.uid, '');
+              }
+            }
+          });
+        }}>{ar ? 'English' : 'العربية'}</button>
       </div>
     </header>
     <div className="ms-body">

@@ -20,7 +20,7 @@ import { NafisProgrammes, UniversityScholarships } from '@/features/home/Opportu
 import { useStudentWorkspaceStore } from '@/store/useStudentWorkspaceStore';
 import { masariColors, masariRadii, masariShadows, resolveSansFontFamily } from '@/styles/tokens';
 
-const SHOW_JOB_FIT_TOOL = false;
+const SHOW_JOB_FIT_TOOL = true;
 
 export default function NafisNavigatorScreen(): React.JSX.Element {
   const { t } = useTranslation('common');
@@ -42,7 +42,7 @@ export default function NafisNavigatorScreen(): React.JSX.Element {
     try {
       const res = await homepageApi.askCareerAssistant({
         profile,
-        message: `Nafis Job Description Preparation:\nExtract key required skills from this UAE job description, compare against the student's saved profile, and outline truthful preparation steps. Do not invent eligibility rules or government benefits.\n\nJob Description:\n${trimmed}`,
+        message: `UAE Role Skills-Gap & Job-Fit Analysis:\nExtract the required technical and workplace skills from this job description, compare them strictly against the student's saved profile skills and projects, highlight matched strengths versus missing skill gaps, and outline 3 concrete preparation steps.\n\nJob Description:\n${trimmed}`,
         history: [],
       });
       setAnalysis(res.reply);

@@ -1,9 +1,9 @@
 import React from 'react';
 import { Link, usePathname } from 'expo-router';
 const groups = [
-  { en:'Career tools', ar:'الأدوات المهنية', links:[['/(app)/roadmap','Career roadmap','خارطة المسار المهني'],['/(app)/nafis','Nafis navigator','دليل نافس'],['/(app)/applications','Applications','طلبات التقديم'],['/(app)/career-branding','CV & portfolio','السيرة ومعرض الأعمال']] },
+  { en:'Career tools', ar:'الأدوات المهنية', links:[['/(app)/roadmap','Career roadmap','خارطة المسار المهني'],['/(app)/activity-panel','Activity panel','لوحة نشاط الوكلاء'],['/(app)/nafis','Nafis navigator','دليل نافس'],['/(app)/applications','Applications','طلبات التقديم'],['/(app)/career-branding','CV & portfolio','السيرة ومعرض الأعمال'],['/(parent)/portal','Parent portal','بوابة ولي الأمر']] },
   { en:'Learning', ar:'التعلّم', links:[['/(app)/learning-library','Learning library','مكتبة التعلّم'],['/(app)/skills-passport','Skills passport','جواز المهارات']] },
-  { en:'Practice', ar:'التدريب', links:[['/(app)/guidance','Career guidance','الإرشاد المهني'],['/(app)/interviews','Interview studio','استوديو المقابلات']] },
+  { en:'Practice', ar:'التدريب', links:[['/(app)/guidance','Career guidance','الإرشاد المهني'],['/(app)/interviews','Interview studio','استوديو المقابلات'],['/(app)/career-play','Career Play','ألعاب المهن'],['/(app)/virtual-workspace','Task board','لوحة المهام'],['/(app)/rewards','Rewards','المكافآت']] },
 ] as const;
 export function WorkspaceRail({ar}:{ar:boolean}){
   const path=usePathname();

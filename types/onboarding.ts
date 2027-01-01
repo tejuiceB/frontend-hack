@@ -75,6 +75,7 @@ export interface MasariStudentProfile {
   readonly email: string;
   readonly email_read_only: boolean;
   readonly phone_number: string;
+  readonly age?: number | null;
   readonly country_of_residence: string;
   readonly preferred_language: string;
   readonly education_level: EducationLevelCode;
@@ -131,6 +132,7 @@ export interface MasariStudentProfile {
 export interface MasariStudentProfilePatch {
   full_name?: string;
   phone_number?: string;
+  age?: number | null;
   country_of_residence?: string;
   preferred_language?: string;
   education_level?: EducationLevelCode;

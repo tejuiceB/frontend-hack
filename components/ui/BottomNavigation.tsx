@@ -56,7 +56,7 @@ export function BottomNavigation({
               <View style={styles.actionPill}>
                 <Ionicons name="add" size={20} color={masariColors.white} />
               </View>
-              <AppText variant="caption" weight="600" style={styles.labelActive}>{action.label}</AppText>
+              <AppText variant="caption" weight="600" numberOfLines={1} ellipsizeMode="tail" style={styles.labelActive}>{action.label}</AppText>
             </TouchTarget>
           );
         }
@@ -87,6 +87,8 @@ export function BottomNavigation({
             </View>
             <AppText
               variant="caption"
+              numberOfLines={1}
+              ellipsizeMode="tail"
               weight={isSelected ? '700' : '500'}
               style={[{ textAlign: 'center' }, isSelected ? styles.labelActive : styles.labelInactive]}>
               {label}

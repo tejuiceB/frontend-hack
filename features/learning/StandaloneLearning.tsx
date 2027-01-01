@@ -28,7 +28,10 @@ function Page({ title, children }: React.PropsWithChildren<{ title: string }>) {
   const router = useRouter();
   const c = useCopy();
   return (
-    <ScreenContainer scrollable>
+    <ScreenContainer
+      scrollable
+      edges={['top', 'bottom', 'left', 'right']}
+      contentStyle={{ paddingHorizontal: 0, paddingVertical: 0, maxWidth: '100%' }}>
       <AppHeader
         title={title}
         backLabel={c('Back', 'رجوع')}
@@ -36,7 +39,17 @@ function Page({ title, children }: React.PropsWithChildren<{ title: string }>) {
           router.canGoBack() ? router.back() : router.replace('/(app)')
         }
       />
-      <View style={{ padding: 16, gap: 14 }}>{children}</View>
+      <View
+        style={{
+          padding: 20,
+          paddingBottom: 32,
+          gap: 14,
+          maxWidth: 720,
+          width: '100%',
+          alignSelf: 'center',
+        }}>
+        {children}
+      </View>
     </ScreenContainer>
   );
 }

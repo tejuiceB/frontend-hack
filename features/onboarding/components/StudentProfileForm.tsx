@@ -105,6 +105,9 @@ export function StudentProfileForm({
 
   const [fullName, setFullName] = useState(profile.full_name);
   const [phoneNumber, setPhoneNumber] = useState(profile.phone_number);
+  const [ageRaw, setAgeRaw] = useState(
+    profile.age == null ? '' : String(profile.age),
+  );
   const [country, setCountry] = useState(profile.country_of_residence);
   const [currentOccupation, setCurrentOccupation] = useState(
     profile.current_occupation ?? '',
@@ -214,6 +217,16 @@ export function StudentProfileForm({
     return map;
   }, [locale.language, profile.missing_field_details]);
 
+  const ageValue = ageRaw.trim();
+  const parsedAge = ageValue ? Number(ageValue) : null;
+  const ageInvalid =
+    ageValue.length > 0 &&
+    (!/^\d+$/.test(ageValue) ||
+      parsedAge === null ||
+      !Number.isInteger(parsedAge) ||
+      parsedAge < 13 ||
+      parsedAge > 120);
+
   const payload = useMemo((): MasariStudentProfilePatch => {
     const parsedYear = graduationYearRaw.trim()
       ? Number.parseInt(graduationYearRaw.trim(), 10)
@@ -232,6 +245,7 @@ export function StudentProfileForm({
     return {
       full_name: fullName.trim(),
       phone_number: phoneNumber.trim(),
+      age: ageValue ? Number(ageValue) : null,
       country_of_residence: country.trim(),
       current_occupation: currentOccupation.trim(),
       preferred_language: locale.language,
@@ -277,6 +291,7 @@ export function StudentProfileForm({
     employments,
     fieldOfStudy,
     fullName,
+    ageValue,
     githubUrl,
     graduationYearRaw,
     institution,
@@ -298,19 +313,22 @@ export function StudentProfileForm({
   const savedPayloadRef = useRef(payload);
   const payloadRef = useRef(payload);
   const validYearRef = useRef(true);
+  const validAgeRef = useRef(true);
   const validExperienceRef = useRef(true);
   useLayoutEffect(() => {
     payloadRef.current = payload;
     validYearRef.current = validGraduationYear(graduationYearRaw);
+    validAgeRef.current = !ageInvalid;
     validExperienceRef.current = [...(noInternship ? [] : internships), ...(noEmployment ? [] : employments)]
       .every((item) => item.organization.trim() && item.role_title.trim());
-  }, [payload, graduationYearRaw, noInternship, internships, noEmployment, employments]);
+  }, [payload, graduationYearRaw, ageInvalid, noInternship, internships, noEmployment, employments]);
 
   const saveLatest = useCallback(async () => {
     while (saveInFlightRef.current) {
       try { await saveInFlightRef.current; } catch { /* Retry the latest draft after an earlier failed save. */ }
     }
     if (!validYearRef.current) throw new Error(t('profileEditor.invalidYear'));
+    if (!validAgeRef.current) throw new Error(t('onboarding.invalidAge'));
     if (!validExperienceRef.current) throw new Error(t('profileEditor.invalidExperience'));
     const payload = payloadRef.current;
     const patch = changedProfileFields(savedPayloadRef.current ?? {}, payload);
@@ -558,6 +576,39 @@ export function StudentProfileForm({
           {missingSet.has('full_name') && missingReasonsMap.get('full_name') ? (
             <AppText variant="caption" style={styles.missingReasonText}>
               {missingReasonsMap.get('full_name')}
+            </AppText>
+          ) : null}
+        </View>
+
+        {/* Age */}
+        <View style={styles.fieldGroup}>
+          <AppText variant="bodySmall" weight="600" style={styles.fieldLabel}>
+            {t('onboarding.ageLabel')} *
+          </AppText>
+          <TextInput
+            value={ageRaw}
+            onChangeText={(v) => {
+              markEdited();
+              setAgeRaw(v);
+            }}
+            keyboardType="number-pad"
+            maxLength={3}
+            placeholder={t('onboarding.agePlaceholder')}
+            placeholderTextColor={masariColors.textSecondary}
+            style={[
+              ...inputStyle,
+              (ageInvalid || (missingSet.has('age') && !ageValue))
+                ? styles.missingInputBorder
+                : null,
+            ]}
+          />
+          {ageInvalid ? (
+            <AppText variant="caption" style={styles.missingReasonText}>
+              {t('onboarding.invalidAge')}
+            </AppText>
+          ) : missingSet.has('age') && missingReasonsMap.get('age') ? (
+            <AppText variant="caption" style={styles.missingReasonText}>
+              {missingReasonsMap.get('age')}
             </AppText>
           ) : null}
         </View>

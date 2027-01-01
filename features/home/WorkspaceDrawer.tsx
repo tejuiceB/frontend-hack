@@ -68,6 +68,9 @@ export const MUSTAQBALI_NAV_GROUPS: readonly DrawerNavGroup[] = [
   {
     groupKey: 'mustaqbali.groups.engagement',
     items: [
+      { key: 'careerPlay', labelKey: 'mustaqbali.nav.careerPlay', icon: 'game-controller-outline', route: '/(app)/career-play' },
+      { key: 'rewards', labelKey: 'mustaqbali.nav.rewards', icon: 'trophy-outline', route: '/(app)/rewards' },
+      { key: 'virtualWorkspace', labelKey: 'mustaqbali.nav.virtualWorkspace', icon: 'desktop-outline', route: '/(app)/virtual-workspace' },
       { key: 'skillsPassport', labelKey: 'mustaqbali.nav.skillsPassport', icon: 'id-card-outline', route: '/(app)/skills-passport' },
       { key: 'progress', labelKey: 'mustaqbali.nav.progress', icon: 'bar-chart-outline', route: '/(app)/progress' },
     ],
@@ -185,8 +188,8 @@ export function WorkspaceDrawer({
               styles.drawer,
               {
                 width: drawerWidth,
-                paddingTop: Math.max(insets.top, 12),
-                paddingBottom: Math.max(insets.bottom, 14),
+                paddingTop: Math.max(insets.top, 16),
+                paddingBottom: Math.max(insets.bottom + 12, 24),
                 transform: [{ translateX: slideAnim }],
               },
             ]}>

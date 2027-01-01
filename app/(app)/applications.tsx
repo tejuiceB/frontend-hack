@@ -1,12 +1,13 @@
 import { useRouter } from 'expo-router';
 import React from 'react';
 import { useTranslation } from 'react-i18next';
-import { Linking, StyleSheet, View } from 'react-native';
+import { Linking, StyleSheet, TextInput, View } from 'react-native';
 
 import {
   AppHeader,
   AppText,
   EmptyState,
+  PrimaryButton,
   ScreenContainer,
   SecondaryButton,
   SectionHeader,
@@ -20,6 +21,422 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAppLocale } from '@/hooks/useAppLocale';
 import { useStudentWorkspaceStore } from '@/store/useStudentWorkspaceStore';
 import { masariColors, masariRadii, masariShadows } from '@/styles/tokens';
+
+type ApprovalDraftRecord = {
+  app_id: string;
+  opportunity_id: string;
+  opportunity_title: string;
+  organization: string;
+  recipient: string;
+  subject: string;
+  body: string;
+  cv_text: string;
+  fingerprint: string;
+  status: string;
+  student_approved: boolean;
+  parent_approved: boolean;
+  parent_approval_required: boolean;
+  last_reply_classification: string | null;
+  replanned_opportunity_id: string | null;
+  updated_at: string;
+};
+
+type MatchResponse = {
+  listing_id: string | null;
+  opportunity: { id: string; title: string; organization: string } | null;
+  reason: string;
+};
+
+function ApprovalLockWorkspace({ owner }: { owner: string }) {
+  const locale = useAppLocale();
+  const router = useRouter();
+  const qc = useQueryClient();
+  const [editingDraftId, setEditingDraftId] = React.useState('');
+  const [editBody, setEditBody] = React.useState('');
+  const [replyTextByDraft, setReplyTextByDraft] = React.useState<Record<string, string>>({});
+  const [notice, setNotice] = React.useState('');
+  const [offerInterview, setOfferInterview] = React.useState(false);
+  const [requestedInfoItems, setRequestedInfoItems] = React.useState<readonly string[]>([]);
+  const [nextChoices, setNextChoices] = React.useState<readonly string[]>([]);
+
+  const draftsQuery = useQuery({
+    queryKey: ['approval-lock-drafts', owner],
+    queryFn: () =>
+      apiClient.request<{ drafts: readonly ApprovalDraftRecord[] }>(
+        '/api/v1/applications/approval-drafts',
+      ),
+    enabled: !!owner,
+  });
+
+  const refreshAll = async () => {
+    await qc.invalidateQueries({ queryKey: ['approval-lock-drafts', owner] });
+    await qc.invalidateQueries({ queryKey: ['agent-activity-panel', owner] });
+  };
+
+  const generateDraft = useMutation({
+    mutationFn: async () => {
+      const match = await apiClient.request<
+        MatchResponse,
+        { max_commute_minutes: number }
+      >('/api/v1/applications/match', {
+        method: 'POST',
+        body: { max_commute_minutes: 45 },
+      });
+      if (!match.listing_id) {
+        throw new Error(
+          match.reason ||
+            (locale.isRTL
+              ? 'لا توجد فرص مطابقة متاحة حالياً.'
+              : 'No new eligible verified opportunities remain to draft.'),
+        );
+      }
+      return apiClient.request<
+        ApprovalDraftRecord,
+        { opportunity_id: string }
+      >('/api/v1/applications/approval-drafts', {
+        method: 'POST',
+        appLanguage: locale.language,
+        body: { opportunity_id: match.listing_id },
+      });
+    },
+    onSuccess: async (res) => {
+      setNotice(
+        locale.isRTL
+          ? `تم تجهيز مسودة التقديم لـ ${res.opportunity_title}`
+          : `Created 1-page CV + email draft for ${res.opportunity_title}`,
+      );
+      await refreshAll();
+    },
+    onError: (err) => setNotice(err.message),
+  });
+
+  const saveEdit = useMutation({
+    mutationFn: ({ appId, body }: { appId: string; body: string }) =>
+      apiClient.request<ApprovalDraftRecord, { body: string }>(
+        `/api/v1/applications/approval-drafts/${encodeURIComponent(appId)}`,
+        { method: 'PATCH', body: { body } },
+      ),
+    onSuccess: async () => {
+      setEditingDraftId('');
+      setNotice(
+        locale.isRTL
+          ? 'تم تحديث المسودة وإعادة ضبط الموافقات السابقة تلقائياً.'
+          : 'Draft updated — previous student & parent approvals were safely reset.',
+      );
+      await refreshAll();
+    },
+    onError: (err) => setNotice(err.message),
+  });
+
+  const approveStudent = useMutation({
+    mutationFn: ({ appId, fp }: { appId: string; fp: string }) =>
+      apiClient.request<ApprovalDraftRecord, { seen_fingerprint: string }>(
+        `/api/v1/applications/approval-drafts/${encodeURIComponent(appId)}/approve-student`,
+        { method: 'POST', body: { seen_fingerprint: fp } },
+      ),
+    onSuccess: async (res) => {
+      setNotice(
+        res.parent_approval_required && !res.parent_approved
+          ? locale.isRTL
+            ? 'تم اعتماد الطالب. بانتظار اعتماد ولي الأمر في بوابة ولي الأمر.'
+            : 'Student approved! Now waiting for parent approval in the Parent Portal.'
+          : locale.isRTL
+            ? 'تم اعتماد الطالب ويمكن الإرسال الآن.'
+            : 'Student approved — ready to send to verified test inbox.',
+      );
+      await refreshAll();
+    },
+    onError: (err) => setNotice(err.message),
+  });
+
+  const sendDraft = useMutation({
+    mutationFn: (appId: string) =>
+      apiClient.request<ApprovalDraftRecord>(
+        `/api/v1/applications/approval-drafts/${encodeURIComponent(appId)}/send`,
+        { method: 'POST' },
+      ),
+    onSuccess: async () => {
+      setNotice(
+        locale.isRTL
+          ? 'تم إرسال الطلب بأمان إلى صندوق الاختبار الموثق.'
+          : 'Application sent safely to verified test inbox!',
+      );
+      await refreshAll();
+    },
+    onError: (err) => setNotice(err.message),
+  });
+
+  const processReply = useMutation({
+    mutationFn: ({ appId, reply_text }: { appId: string; reply_text: string }) =>
+      apiClient.request<
+        {
+          classification: {
+            type: string;
+            status: string;
+            offer_interview_practice?: boolean;
+            requested?: readonly string[];
+            prompt_injection_detected?: boolean;
+            summary: string;
+          };
+          replanned_match?: { listing_id?: string | null; opportunity?: { title?: string } | null } | null;
+          new_draft?: ApprovalDraftRecord | null;
+          replan_limit_reached?: boolean;
+          next_step_choices?: readonly string[];
+        },
+        { email_text: string }
+      >(
+        `/api/v1/applications/approval-drafts/${encodeURIComponent(appId)}/employer-reply`,
+        {
+          method: 'POST',
+          appLanguage: locale.language,
+          body: { email_text: reply_text },
+        },
+      ),
+    onSuccess: async (res) => {
+      const replanTitle =
+        res.new_draft?.opportunity_title ||
+        res.replanned_match?.opportunity?.title;
+      const replanNote = replanTitle
+        ? locale.isRTL
+          ? ` — تم تجهيز مسودة بديلة تلقائياً: ${replanTitle}`
+          : ` — Auto-replanned next draft: ${replanTitle}`
+        : '';
+      setNotice(`${res.classification.summary}${replanNote}`);
+      setOfferInterview(res.classification.type === 'interview');
+      setRequestedInfoItems(
+        res.classification.type === 'needs_info'
+          ? (res.classification.requested ?? [])
+          : [],
+      );
+      setNextChoices(
+        res.replan_limit_reached ? (res.next_step_choices ?? []) : [],
+      );
+      await refreshAll();
+    },
+    onError: (err) => setNotice(err.message),
+  });
+
+  const drafts = draftsQuery.data?.drafts ?? [];
+
+  return (
+    <View style={[styles.card, masariShadows.card]}>
+      <View style={[styles.rowBetween, { flexDirection: locale.rowDirection }]}>
+        <AppText variant="subtitle" weight="700" style={styles.flexOne}>
+          {locale.isRTL
+            ? 'وكيل التقديم الموثق وقفل الموافقة الثنائي'
+            : 'AI Application Agent & 2-Level Approval Lock'}
+        </AppText>
+        <StatusBadge tone="violet" label={locale.isRTL ? 'آمن' : '2-Lock'} />
+      </View>
+      <AppText variant="caption" muted style={{ textAlign: locale.textAlignStart }}>
+        {locale.isRTL
+          ? 'يطابق فرصة موثقة، يجهز سيرة ذاتية من صفحة واحدة ورسالة بريد إلكتروني، ويتطلب موافقة الطالب وولي الأمر (لمن هم دون 18) قبل الإرسال.'
+          : 'Matches a verified UAE internship, prepares a 1-page teen-safe CV + 90–140 word email, and enforces student + under-18 parent approval before sending.'}
+      </AppText>
+      <PrimaryButton
+        icon="sparkles-outline"
+        loading={generateDraft.isPending}
+        label={
+          locale.isRTL
+            ? 'مطابقة فرصة وتجهيز مسودة التقديم'
+            : 'Match Verified Internship & Create Draft'
+        }
+        onPress={() => generateDraft.mutate()}
+      />
+      {notice ? (
+        <AppText variant="caption" weight="600" style={{ color: masariColors.primary }}>
+          {notice}
+        </AppText>
+      ) : null}
+      {offerInterview ? (
+        <PrimaryButton
+          icon="mic-outline"
+          label={
+            locale.isRTL
+              ? 'التدرب على المقابلة في استوديو المقابلات'
+              : 'Practice Interview in Interview Studio'
+          }
+          onPress={() => router.push('/(app)/interviews')}
+        />
+      ) : null}
+      {requestedInfoItems.length > 0 ? (
+        <View style={styles.draftItem}>
+          <AppText variant="caption" weight="700">
+            {locale.isRTL
+              ? 'التفاصيل المطلوبة (لم يتم إرسال أي بيانات خاصة تلقائياً):'
+              : 'Requested details (no private student data was sent):'}
+          </AppText>
+          {requestedInfoItems.map((req, idx) => (
+            <AppText key={idx} variant="caption">
+              • {req}
+            </AppText>
+          ))}
+        </View>
+      ) : null}
+      {nextChoices.length > 0 ? (
+        <View style={styles.draftItem}>
+          <AppText variant="caption" weight="700">
+            {locale.isRTL
+              ? 'اختر الخطوة التالية بعد 3 محاولات مطابقة:'
+              : 'Choose your next step (after 3 auto-replans):'}
+          </AppText>
+          {nextChoices.map((choice, idx) => (
+            <SecondaryButton
+              key={idx}
+              compact
+              label={choice}
+              onPress={() => {
+                if (idx === 1) router.push('/(app)/guidance');
+                else if (idx === 2) router.push('/(app)/skills-passport');
+                else generateDraft.mutate();
+              }}
+            />
+          ))}
+        </View>
+      ) : null}
+
+      {drafts.map((d) => (
+        <View key={d.app_id} style={styles.draftItem}>
+          <View style={[styles.rowBetween, { flexDirection: locale.rowDirection }]}>
+            <AppText variant="bodySmall" weight="700" style={styles.flexOne}>
+              {d.opportunity_title}
+            </AppText>
+            <StatusBadge
+              tone={
+                d.status === 'SENT'
+                  ? 'success'
+                  : d.status === 'REPLAN'
+                    ? 'warning'
+                    : d.status === 'DECLINED_BY_PARENT'
+                      ? 'error'
+                      : 'primary'
+              }
+              label={d.status}
+            />
+          </View>
+          <AppText variant="caption" muted>
+            {d.organization} · {d.recipient}
+          </AppText>
+          <AppText variant="caption" weight="600">
+            {d.subject}
+          </AppText>
+
+          {editingDraftId === d.app_id ? (
+            <>
+              <TextInput
+                value={editBody}
+                onChangeText={setEditBody}
+                multiline
+                style={styles.draftInput}
+              />
+              <SecondaryButton
+                compact
+                label={locale.isRTL ? 'حفظ المسودة (إعادة ضبط الموافقة)' : 'Save Draft (Resets Approvals)'}
+                onPress={() => saveEdit.mutate({ appId: d.app_id, body: editBody })}
+              />
+            </>
+          ) : (
+            <AppText variant="caption">{d.body}</AppText>
+          )}
+
+          <View style={[styles.rowBetween, { flexDirection: locale.rowDirection }]}>
+            <StatusBadge
+              tone={d.student_approved ? 'success' : 'neutral'}
+              label={d.student_approved ? 'Student ✓' : 'Student Pending'}
+            />
+            {d.parent_approval_required ? (
+              <StatusBadge
+                tone={d.parent_approved ? 'success' : 'warning'}
+                label={d.parent_approved ? 'Parent ✓' : 'Parent Portal Required'}
+              />
+            ) : (
+              <StatusBadge tone="primary" label="18+ Self-Approval" />
+            )}
+          </View>
+
+          {d.status === 'DRAFT' ? (
+            <View style={{ gap: 8 }}>
+              <SecondaryButton
+                compact
+                icon="create-outline"
+                label={editingDraftId === d.app_id ? 'Cancel Edit' : 'Edit Email Draft'}
+                onPress={() => {
+                  setEditingDraftId(editingDraftId === d.app_id ? '' : d.app_id);
+                  setEditBody(d.body);
+                }}
+              />
+              {!d.student_approved ? (
+                <SecondaryButton
+                  compact
+                  icon="checkmark-circle-outline"
+                  label={locale.isRTL ? 'اعتماد المسودة كطالب' : 'Approve Current Draft (Student)'}
+                  onPress={() =>
+                    approveStudent.mutate({ appId: d.app_id, fp: d.fingerprint })
+                  }
+                />
+              ) : d.parent_approval_required && !d.parent_approved ? (
+                <SecondaryButton
+                  compact
+                  icon="shield-checkmark-outline"
+                  label={
+                    locale.isRTL
+                      ? 'فتح بوابة ولي الأمر للاعتماد'
+                      : 'Open Parent Portal to Approve'
+                  }
+                  onPress={() => router.push('/(parent)/portal')}
+                />
+              ) : null}
+              <PrimaryButton
+                icon="paper-plane-outline"
+                loading={sendDraft.isPending}
+                disabled={
+                  !d.student_approved ||
+                  (d.parent_approval_required && !d.parent_approved)
+                }
+                label={
+                  locale.isRTL
+                    ? 'إرسال إلى صندوق الاختبار الموثق'
+                    : 'Send to Verified Test Inbox'
+                }
+                onPress={() => sendDraft.mutate(d.app_id)}
+              />
+            </View>
+          ) : null}
+
+          {d.status === 'SENT' || d.status === 'REPLAN' ? (
+            <View style={{ gap: 6, marginTop: 4 }}>
+              <TextInput
+                value={replyTextByDraft[d.app_id] ?? ''}
+                onChangeText={(txt) =>
+                  setReplyTextByDraft((prev) => ({ ...prev, [d.app_id]: txt }))
+                }
+                placeholder={
+                  locale.isRTL
+                    ? 'الصق رد جهة العمل لتصنيفه وإعادة التخطيط...'
+                    : 'Paste employer reply (e.g. "Position filled") to classify & auto-replan...'
+                }
+                placeholderTextColor={masariColors.textSecondary}
+                style={styles.replyInput}
+              />
+              <SecondaryButton
+                compact
+                icon="refresh-circle-outline"
+                disabled={!(replyTextByDraft[d.app_id] ?? '').trim()}
+                label={locale.isRTL ? 'تحليل رد جهة العمل' : 'Classify Employer Reply & Replan'}
+                onPress={() =>
+                  processReply.mutate({
+                    appId: d.app_id,
+                    reply_text: replyTextByDraft[d.app_id] ?? '',
+                  })
+                }
+              />
+            </View>
+          ) : null}
+        </View>
+      ))}
+    </View>
+  );
+}
 
 const stages = [
   ['saved', 'Saved', 'محفوظ'],
@@ -104,6 +521,7 @@ export default function ApplicationTrackerScreen(): React.JSX.Element {
         </AppText>
 
         <OpportunityWatch />
+        {owner ? <ApprovalLockWorkspace owner={owner} /> : null}
         {(save.error || records.error) && (
           <AppText accessibilityRole="alert">
             {(save.error || records.error)?.message}
@@ -316,6 +734,35 @@ const styles = StyleSheet.create({
     padding: 16,
     gap: 8,
   },
-  rowBetween: { alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  flexOne: { flex: 1, minWidth: 0 },
+  draftItem: {
+    borderWidth: 1,
+    borderColor: masariColors.border,
+    borderRadius: masariRadii.md,
+    backgroundColor: masariColors.surfaceSubtle,
+    padding: 12,
+    gap: 6,
+    marginTop: 6,
+  },
+  draftInput: {
+    minHeight: 84,
+    borderWidth: 1,
+    borderColor: masariColors.borderStrong,
+    borderRadius: masariRadii.md,
+    backgroundColor: masariColors.background,
+    padding: 10,
+    color: masariColors.textPrimary,
+    textAlignVertical: 'top',
+  },
+  replyInput: {
+    minHeight: 54,
+    borderWidth: 1,
+    borderColor: masariColors.borderStrong,
+    borderRadius: masariRadii.md,
+    backgroundColor: masariColors.background,
+    padding: 10,
+    color: masariColors.textPrimary,
+    textAlignVertical: 'top',
+  },
+  rowBetween: { flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  flexOne: { flex: 1, minWidth: 160 },
 });

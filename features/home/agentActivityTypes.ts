@@ -52,8 +52,16 @@ export const defaultEmptyAgentActivityBoundary: AgentActivityDataBoundary = {
   }),
 };
 
+export const liveAgentActivityBoundary: AgentActivityDataBoundary = {
+  loadActivities: async () => {
+    const { apiClient } = await import('../../services/apiClient');
+    return apiClient.request<AgentActivityFeedResponse>('/api/v1/activity-feed');
+  },
+};
+
 const EMAIL_RE = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi;
 const PHONE_RE = /(?:\+?\d[\d\s()-]{6,}\d)/g;
+const SAFE_HELPLINES = new Set(['8004673', '8001717', '999', '998']);
 
 /**
  * Defensive UI-side redaction so student PII, raw JSON payloads, or
@@ -68,5 +76,14 @@ export function sanitizeAgentDisplayText(raw: string | null | undefined): string
   }
   return trimmed
     .replace(EMAIL_RE, '[redacted-email]')
-    .replace(PHONE_RE, '[redacted-phone]');
+    .replace(PHONE_RE, (match) => {
+      const digits = match.replace(/\D/g, '');
+      if (
+        SAFE_HELPLINES.has(digits) ||
+        /^\d{4}-\d{2}-\d{2}(?:[T\s]+\d{1,2})?$/.test(match.trim())
+      ) {
+        return match;
+      }
+      return '[redacted-phone]';
+    });
 }

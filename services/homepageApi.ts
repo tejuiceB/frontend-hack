@@ -34,6 +34,12 @@ export interface VerifiedOpportunityItem {
   readonly verified?: boolean;
   readonly source_verified?: boolean;
   readonly verification_status?: string;
+  readonly sample?: boolean;
+  readonly is_sample_data?: boolean;
+  readonly sample_label?: string;
+  readonly commute_minutes?: number;
+  readonly commute_label?: string;
+  readonly deadline_label?: string;
   readonly is_saved?: boolean;
   readonly match_reason_en?: string;
   readonly match_reason_ar?: string;
@@ -291,7 +297,7 @@ export const homepageApi = {
     const p = params.profile;
     const chatProfile = {
       name: (p?.full_name || 'Student').slice(0, 80),
-      age: 20,
+      age: p?.age ?? 13,
       emirate: (
         p?.preferred_job_location ||
         p?.country_of_residence ||
@@ -323,8 +329,6 @@ export const homepageApi = {
         'Explore UAE student career pathways'
       ).slice(0, 500),
       synthetic_demo: false,
-      student_consent: true,
-      guardian_consent: true,
     };
 
     return apiClient.request<CareerChatResponse, Record<string, unknown>>(

@@ -5,7 +5,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AppHeader, AppText, SecondaryButton, TouchTarget } from '@/components/ui';
 import { useAuth } from '@/features';
-import { LiveDashboard } from '@/features/admin/LiveDashboard';
+import { AdminGrid } from '@/features/admin/components/AdminGrid';
+import { AdminConsole } from '@/features/admin/AdminConsole';
 import type { AdminDashboardSection } from '@/features/admin/adminTypes';
 import { masariColors, masariLayout, masariRadii } from '@/styles/tokens';
 
@@ -36,48 +37,43 @@ export default function OwnerAdminDashboardScreen(): React.JSX.Element {
         showBrandMark
       />
 
-      <View style={styles.tabBarWrap}>
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.tabBarContent}>
-          {ADMIN_TABS.map((tab) => {
-            const selected = activeSection === tab.key;
-            return (
-              <TouchTarget
-                key={tab.key}
-                accessibilityRole="tab"
-                accessibilityState={{ selected }}
-                accessibilityLabel={tab.label}
-                onPress={() => setActiveSection(tab.key)}
-                style={[
-                  styles.tabPill,
-                  selected ? styles.tabPillSelected : null,
-                ]}>
-                <Ionicons
-                  name={tab.icon}
-                  size={16}
-                  color={selected ? masariColors.white : masariColors.textSecondary}
-                />
-                <AppText
-                  variant="bodySmall"
-                  weight={selected ? '700' : '600'}
-                  numberOfLines={1}
-                  style={selected ? styles.tabLabelSelected : styles.tabLabel}>
-                  {tab.label}
-                </AppText>
-              </TouchTarget>
-            );
-          })}
-        </ScrollView>
-      </View>
-
       <ScrollView
+        key={activeSection}
         style={styles.flexOne}
-        showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={styles.scrollContent}>
-        {session?.isAdmin && <LiveDashboard key={`${session.uid}:${activeSection}`} section={activeSection} />}
+        <View style={styles.tabBarWrap}>
+          <AdminGrid minCell={102} maxColumns={5}>
+            {ADMIN_TABS.map((tab) => {
+              const selected = activeSection === tab.key;
+              return (
+                <TouchTarget
+                  key={tab.key}
+                  accessibilityRole="tab"
+                  accessibilityState={{ selected }}
+                  accessibilityLabel={tab.label}
+                  onPress={() => setActiveSection(tab.key)}
+                  style={[
+                    styles.tabPill,
+                    selected ? styles.tabPillSelected : null,
+                  ]}>
+                  <Ionicons
+                    name={tab.icon}
+                    size={16}
+                    color={selected ? masariColors.white : masariColors.textSecondary}
+                  />
+                  <AppText
+                    variant="bodySmall"
+                    weight={selected ? '700' : '600'}
+                    style={selected ? styles.tabLabelSelected : styles.tabLabel}>
+                    {tab.label}
+                  </AppText>
+                </TouchTarget>
+              );
+            })}
+          </AdminGrid>
+        </View>
+        {session?.isAdmin && <AdminConsole key={`${session.uid}:${activeSection}`} section={activeSection} />}
       </ScrollView>
     </SafeAreaView>
   );
@@ -93,23 +89,20 @@ const styles = StyleSheet.create({
   },
   tabBarWrap: {
     backgroundColor: masariColors.surface,
+    paddingBottom: 10,
+    marginBottom: 12,
     borderBottomWidth: 1,
     borderBottomColor: masariColors.border,
-  },
-  tabBarContent: {
-    paddingHorizontal: masariLayout.screenPaddingX,
-    paddingVertical: 10,
-    gap: 8,
-    flexDirection: 'row',
-    alignItems: 'center',
   },
   tabPill: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    paddingHorizontal: 14,
+    paddingHorizontal: 5,
     paddingVertical: 8,
-    minHeight: 38,
+    minHeight: 44,
+    flex: 1,
+    minWidth: 0,
     borderRadius: masariRadii.pill,
     backgroundColor: masariColors.surfaceSubtle,
     borderWidth: 1,
@@ -120,9 +113,11 @@ const styles = StyleSheet.create({
     borderColor: masariColors.primary,
   },
   tabLabel: {
+    flexShrink: 1,
     color: masariColors.textPrimary,
   },
   tabLabelSelected: {
+    flexShrink: 1,
     color: masariColors.white,
   },
   scrollContent: {

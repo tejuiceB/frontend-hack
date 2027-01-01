@@ -245,7 +245,7 @@ export function RewardsGameZoneView({
         <View style={[styles.heroTopRow, { flexDirection: rowDirection }]}>
           <View style={styles.flexOne}>
             <AppText variant="caption" style={styles.heroKicker}>
-              {c('MASARI GAME ZONE', 'ساحة ألعاب مساري')}
+              {c('TawteenPro Game Zone', 'ساحة ألعاب TawteenPro')}
             </AppText>
             <AppText variant="title" weight="700" style={styles.heroTitle}>
               {c('Play, Earn Coins & Upgrade Your Office', 'العب واكسب العملات وطوّر مكتبك')}
@@ -296,7 +296,7 @@ export function RewardsGameZoneView({
         </View>
         <View style={styles.flexOne}>
           <StatCard
-            label={c('Masari Coins', 'عملات مساري')}
+            label={c('TawteenPro Coins', 'عملات TawteenPro')}
             value={String(state.coins)}
             icon="cash-outline"
             tone="violet"
@@ -364,7 +364,7 @@ export function RewardsGameZoneView({
       />
       <AppText variant="bodySmall" muted>
         {c(
-          'Spend 1 Play Energy per level to earn XP, Masari coins, and badges.',
+          'Spend 1 Play Energy per level to earn XP, TawteenPro coins, and badges.',
           'أنفق 1 طاقة لعب لكل مستوى لكسب الخبرة والعملات والشارات.',
         )}
       </AppText>
@@ -383,8 +383,8 @@ export function RewardsGameZoneView({
             </AppText>
             <AppText variant="bodySmall" muted>
               {c(
-                'Spend your earned Masari coins on desks, monitors, themes, and office decor.',
-                'استخدم عملات مساري لفتح المكاتب والشاشات والسمات والديكور.',
+                'Spend your earned TawteenPro coins on desks, monitors, themes, and office decor.',
+                'استخدم عملات TawteenPro لفتح المكاتب والشاشات والسمات والديكور.',
               )}
             </AppText>
           </View>

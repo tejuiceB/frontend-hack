@@ -87,6 +87,8 @@ export function AppHeader({
           <AppText
             variant="subtitle"
             weight="700"
+            numberOfLines={1}
+            ellipsizeMode="tail"
             accessibilityRole="header"
             style={[styles.title, { textAlign: locale.textAlignStart }]}>
             {title}

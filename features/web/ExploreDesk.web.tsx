@@ -188,15 +188,15 @@ function OwnedExploreDesk({ uid }: { uid: string }): React.JSX.Element {
         {loading && source.length === 0 ? <div className="explore-empty" role="status">{copy('Loading opportunities…', 'جارٍ تحميل الفرص…')}</div> : results.length ? <ul className="explore-result-list">
           {results.map((item) => <li className="explore-result" key={item.id}>
             <div className="explore-result-main">
-              <div className="explore-meta"><span>{'nafis' in item && item.nafis ? 'Nafis · ' : ''}{item.category || item.record_type || copy('Opportunity', 'فرصة')}</span>{isOpportunityVerified(item) && <span className="explore-verified">{t(currentFilter === 'specialist' && !applicationLinkFor(item) ? 'home.officialInfoLabel' : 'home.verifiedLabel')}</span>}</div>
+              <div className="explore-meta"><span>{'nafis' in item && item.nafis ? 'Nafis · ' : ''}{item.category || item.record_type || copy('Opportunity', 'فرصة')}</span>{item.sample && <span className="explore-verified">{item.sample_label || copy('Sample data', 'بيانات تجريبية')}</span>}{isOpportunityVerified(item) && !item.sample && <span className="explore-verified">{t(currentFilter === 'specialist' && !applicationLinkFor(item) ? 'home.officialInfoLabel' : 'home.verifiedLabel')}</span>}</div>
               <h3><button type="button" className="explore-title-button" onClick={() => { setDismissError(null); setSelection({ item, specialist: currentFilter === 'specialist' }); }}>{item.title}</button></h3>
-              <p className="explore-provider"><bdi>{provider(item)}</bdi><span aria-hidden="true"> · </span><bdi>{location(item)}</bdi></p>
+              <p className="explore-provider"><bdi>{provider(item)}</bdi><span aria-hidden="true"> · </span><bdi>{location(item)}</bdi>{item.commute_label ? <><span aria-hidden="true"> · </span><bdi>{item.commute_label}</bdi></> : null}</p>
               {(item.summary || item.description) && <p className="explore-summary">{item.summary || item.description}</p>}
               {matchReason(item) && <p className="explore-match">{matchReason(item)}</p>}
               {item.verified_compensation && <p className="explore-compensation">{item.verified_compensation}</p>}
             </div>
             <div className="explore-result-actions">
-              {(item.deadline || item.application_deadline) && <p className="explore-deadline">{t('home.deadlineLabel', { date: item.deadline || item.application_deadline })}</p>}
+              {(item.deadline_label || item.deadline || item.application_deadline) && <p className="explore-deadline">{t('home.deadlineLabel', { date: item.deadline_label || item.deadline || item.application_deadline })}</p>}
               {bookmarkButton(item)}
               <button className="explore-button explore-detail-button" type="button" aria-label={`${t('home.viewDetailsAction')}: ${item.title}`} onClick={() => { setDismissError(null); setSelection({ item, specialist: currentFilter === 'specialist' }); }}>{t('home.viewDetailsAction')}<span aria-hidden="true">{locale.isRTL ? '←' : '→'}</span></button>
             </div>
@@ -208,8 +208,8 @@ function OwnedExploreDesk({ uid }: { uid: string }): React.JSX.Element {
     </div>
 
     {selected && <OpportunityDialog title={selected.title} onClose={closeDetails} fallbackFocus={searchRef}>
-      <p className="explore-provider"><bdi>{provider(selected)}</bdi><span aria-hidden="true"> · </span><bdi>{location(selected)}</bdi></p>
-      {(selected.deadline || selected.application_deadline) && <p className="explore-deadline">{t('home.deadlineLabel', { date: selected.deadline || selected.application_deadline })}</p>}
+      <p className="explore-provider"><bdi>{provider(selected)}</bdi><span aria-hidden="true"> · </span><bdi>{location(selected)}</bdi>{selected.commute_label ? <><span aria-hidden="true"> · </span><bdi>{selected.commute_label}</bdi></> : null}</p>
+      {(selected.deadline_label || selected.deadline || selected.application_deadline) && <p className="explore-deadline">{t('home.deadlineLabel', { date: selected.deadline_label || selected.deadline || selected.application_deadline })}</p>}
       <p className="explore-source-notice">{t(applicationLink ? 'home.applicationNotice' : 'home.officialInfoNotice')}</p>
       {matchReason(selected) && <p className="explore-match">{matchReason(selected)}</p>}
       {(selected.summary || selected.description) && <p className="explore-detail-description">{selected.description || selected.summary}</p>}

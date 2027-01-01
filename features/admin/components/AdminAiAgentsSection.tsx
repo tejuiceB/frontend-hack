@@ -1,3 +1,4 @@
+import { AdminGrid } from './AdminGrid';
 import { Ionicons } from '@expo/vector-icons';
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -9,26 +10,23 @@ import {
   StatusBadge,
 } from '@/components/ui';
 import type {
-  AdminAgentLogEntry,
   AdminAgentStatus,
   AdminAiMonitoringData,
 } from '@/features/admin/adminTypes';
 import { masariColors, masariRadii, masariShadows } from '@/styles/tokens';
+import { metricLabel, unavailable } from './adminDisplay';
 
-function agentTone(status: AdminAgentStatus): 'success' | 'warning' | 'error' {
+function agentTone(status: AdminAgentStatus | null): 'success' | 'warning' | 'error' | 'neutral' {
   switch (status) {
     case 'healthy':
       return 'success';
     case 'degraded':
       return 'warning';
     case 'offline':
-    default:
       return 'error';
+    default:
+      return 'neutral';
   }
-}
-
-function logTone(status: AdminAgentLogEntry['status']): 'success' | 'warning' | 'error' {
-  return status;
 }
 
 export interface AdminAiAgentsSectionProps {
@@ -43,6 +41,7 @@ export function AdminAiAgentsSection({
       <SectionHeader title="AI Agent Health & Usage (24h)" />
 
       <View style={styles.listGap}>
+        {data.agents.length === 0 && <AppText variant="bodySmall" muted>No agent health data available.</AppText>}
         {data.agents.map((agent) => (
           <View key={agent.id} style={[styles.agentCard, masariShadows.card]}>
             <View style={styles.rowBetween}>
@@ -51,27 +50,27 @@ export function AdminAiAgentsSection({
                   <Ionicons name="sparkles-outline" size={18} color={masariColors.violet} />
                 </View>
                 <View style={styles.flexOne}>
-                  <AppText variant="body" weight="700" numberOfLines={1}>
+                  <AppText variant="body" weight="700">
                     {agent.name}
                   </AppText>
-                  <AppText variant="caption" muted numberOfLines={1}>
+                  <AppText variant="caption" muted>
                     {agent.domain}
                   </AppText>
                 </View>
               </View>
               <StatusBadge
                 tone={agentTone(agent.status)}
-                label={agent.status.toUpperCase()}
+                label={agent.status?.toUpperCase() ?? unavailable}
               />
             </View>
 
-            <View style={styles.statsGrid}>
+            <AdminGrid minCell={106} maxColumns={3}>
               <View style={styles.statCell}>
                 <AppText variant="caption" muted>
                   Requests
                 </AppText>
                 <AppText variant="body" weight="700">
-                  {agent.requests24h.toLocaleString()}
+                  {metricLabel(agent.requests24h)}
                 </AppText>
               </View>
               <View style={styles.statCell}>
@@ -79,7 +78,7 @@ export function AdminAiAgentsSection({
                   Avg Latency
                 </AppText>
                 <AppText variant="body" weight="700">
-                  {agent.avgLatencyMs} ms
+                  {metricLabel(agent.avgLatencyMs, ' ms')}
                 </AppText>
               </View>
               <View style={styles.statCell}>
@@ -87,10 +86,10 @@ export function AdminAiAgentsSection({
                   Live Now
                 </AppText>
                 <AppText variant="body" weight="700">
-                  {agent.activeSessions}
+                  {metricLabel(agent.activeSessions)}
                 </AppText>
               </View>
-            </View>
+            </AdminGrid>
 
             <View style={styles.progressWrap}>
               <View style={styles.rowBetween}>
@@ -98,15 +97,17 @@ export function AdminAiAgentsSection({
                   Success Rate
                 </AppText>
                 <AppText variant="caption" weight="700">
-                  {agent.successRate}%
+                  {metricLabel(agent.successRate, '%')}
                 </AppText>
               </View>
-              <ProgressBar
-                value={agent.successRate}
-                height={6}
-                tone={agent.successRate >= 97 ? 'success' : 'primary'}
-                accessibilityLabel={`${agent.name} success rate`}
-              />
+              {agent.successRate != null && (
+                <ProgressBar
+                  value={agent.successRate}
+                  height={6}
+                  tone={agent.successRate >= 97 ? 'success' : 'primary'}
+                  accessibilityLabel={`${agent.name} success rate`}
+                />
+              )}
             </View>
           </View>
         ))}
@@ -114,21 +115,22 @@ export function AdminAiAgentsSection({
 
       <SectionHeader title="Recent AI Activity Logs" />
       <View style={[styles.logsCard, masariShadows.card]}>
+        {data.recentLogs.length === 0 && <AppText variant="bodySmall" muted>No recent AI activity logs.</AppText>}
         {data.recentLogs.map((log, idx) => (
           <View
             key={log.id}
             style={[styles.logRow, idx > 0 ? styles.logDivider : null]}>
             <View style={styles.rowBetween}>
-              <AppText variant="bodySmall" weight="700" style={styles.flexOne}>
+              <AppText variant="bodySmall" weight="700" style={styles.logTitle}>
                 {log.agentName}
               </AppText>
               <StatusBadge
-                tone={logTone(log.status)}
-                label={`${log.latencyMs}ms · ${log.timestampLabel}`}
+                tone={log.status ?? 'neutral'}
+                label={`${metricLabel(log.latencyMs, ' ms')} · ${log.timestampLabel}`}
               />
             </View>
             <AppText variant="caption" muted>
-              {log.summary}
+              {log.summary} · Status: {log.status ?? unavailable}
             </AppText>
           </View>
         ))}
@@ -153,13 +155,16 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   rowBetween: {
+    flexWrap: 'wrap',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 8,
   },
   agentLeft: {
-    flex: 1,
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: 200,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
@@ -177,10 +182,6 @@ const styles = StyleSheet.create({
   flexOne: {
     flex: 1,
     minWidth: 0,
-  },
-  statsGrid: {
-    flexDirection: 'row',
-    gap: 8,
   },
   statCell: {
     flex: 1,
@@ -202,6 +203,7 @@ const styles = StyleSheet.create({
     padding: 14,
     gap: 12,
   },
+  logTitle: { flexBasis: 140, flexGrow: 1, flexShrink: 1 },
   logRow: {
     gap: 4,
   },

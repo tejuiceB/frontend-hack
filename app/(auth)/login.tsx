@@ -1,6 +1,4 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
-import { useQuery } from '@tanstack/react-query';
 import { useRouter, type Href } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import React from 'react';
@@ -19,13 +17,6 @@ import {
   MasariBrandArtwork,
   useAuth,
 } from '@/features';
-import {
-  doesGoogleEmailMatchRegistration,
-  evaluateLoginGate,
-  studentRegistrationRepository,
-} from '@/features/auth/studentRegistration';
-import { parentPortalRepository } from '@/features/parent/parentPortalRepository';
-import { useStudentWorkspaceStore } from '@/store/useStudentWorkspaceStore';
 import { useAppLocale } from '@/hooks/useAppLocale';
 import {
   loginScreenPalette,
@@ -33,9 +24,6 @@ import {
   masariRadii,
   masariShadows,
 } from '@/styles/tokens';
-
-const regRepo = studentRegistrationRepository(AsyncStorage);
-const portalRepo = parentPortalRepository(AsyncStorage);
 
 const VALUE_PROPS: readonly {
   readonly icon: keyof typeof Ionicons.glyphMap;
@@ -52,30 +40,6 @@ export default function MasariLoginScreen(): React.JSX.Element {
   const locale = useAppLocale();
   const { width, height } = useWindowDimensions();
   const { actionError, isSigningIn, signInWithGoogle } = useAuth();
-  const profileEmail = useStudentWorkspaceStore((s) => s.profile?.email);
-
-  const regQuery = useQuery({
-    queryKey: ['student-pre-registration-v1'],
-    queryFn: () => regRepo.load(),
-    refetchOnMount: 'always',
-  });
-  const portalQuery = useQuery({
-    queryKey: ['parent-portal-v1'],
-    queryFn: () => portalRepo.load(),
-    refetchOnMount: 'always',
-  });
-
-  const savedReg = regQuery.data ?? null;
-  const gate = evaluateLoginGate({
-    registration: savedReg,
-    portalState: portalQuery.data ?? null,
-    googleEmail: profileEmail,
-  });
-  const emailMismatch = Boolean(
-    savedReg &&
-      profileEmail &&
-      !doesGoogleEmailMatchRegistration(savedReg, profileEmail),
-  );
 
   const isCompactWidth = width < 360;
   const isShortHeight = height < 700;
@@ -200,55 +164,10 @@ export default function MasariLoginScreen(): React.JSX.Element {
                 </View>
               ) : null}
 
-              {savedReg ? (
-                <View style={styles.regSummaryBox}>
-                  <View style={[styles.regSummaryHeader, { flexDirection: locale.rowDirection }]}>
-                    <AppText variant="bodySmall" weight="700" style={{ flex: 1, textAlign: locale.textAlignStart }}>
-                      {savedReg.fullName} · {savedReg.age}
-                    </AppText>
-                    <StatusBadge
-                      tone={gate.allowed ? 'success' : 'warning'}
-                      label={
-                        gate.allowed
-                          ? t('registration.readyForGoogle')
-                          : t('registration.blockedMinorTitle')
-                      }
-                    />
-                  </View>
-                  <AppText variant="caption" muted style={{ textAlign: locale.textAlignStart }}>
-                    {savedReg.studentEmail}
-                  </AppText>
-                  {!gate.allowed ? (
-                    <AppText variant="caption" style={{ color: loginScreenPalette.dangerText, textAlign: locale.textAlignStart }}>
-                      {t('registration.blockedMinorBody')}
-                    </AppText>
-                  ) : null}
-                  {emailMismatch ? (
-                    <AppText variant="caption" style={{ color: loginScreenPalette.dangerText, textAlign: locale.textAlignStart }}>
-                      {t('registration.emailMismatchWarning')}
-                    </AppText>
-                  ) : null}
-                </View>
-              ) : null}
-
-              <View style={{ marginBottom: 10 }}>
-                <SecondaryButton
-                  compact
-                  icon={savedReg ? 'create-outline' : 'person-add-outline'}
-                  label={
-                    savedReg
-                      ? t('registration.editRegistrationCta')
-                      : t('registration.registerFirstCta')
-                  }
-                  onPress={() => router.push('/(auth)/register' as Href)}
-                />
-              </View>
-
               <GoogleSignInButton
                 label={t('auth.continueWithGoogle')}
                 loadingLabel={t('auth.signingIn')}
                 loading={isSigningIn}
-                disabled={!gate.allowed}
                 onPress={() => {
                   void signInWithGoogle();
                 }}
@@ -395,18 +314,5 @@ const styles = StyleSheet.create({
     fontWeight: '400',
     textAlign: 'center',
     includeFontPadding: false,
-  },
-  regSummaryBox: {
-    backgroundColor: masariColors.surfaceSubtle,
-    borderRadius: masariRadii.md,
-    borderWidth: 1,
-    borderColor: masariColors.border,
-    padding: 12,
-    gap: 6,
-    marginBottom: 12,
-  },
-  regSummaryHeader: {
-    alignItems: 'center',
-    gap: 8,
   },
 });

@@ -1,6 +1,7 @@
+import { AdminGrid } from './AdminGrid';
 import { Ionicons } from '@expo/vector-icons';
-import React, { useMemo, useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import React, { useState } from 'react';
+import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import {
   AppText,
@@ -13,12 +14,12 @@ import {
   StatusBadge,
   TouchTarget,
 } from '@/components/ui';
-import type { AdminUserRecord, AdminUserStatus } from '@/features/admin/adminTypes';
+import type { AdminDirectoryControls, AdminUserRecord, AdminUserStatus } from '@/features/admin/adminTypes';
 import { masariColors, masariRadii, masariShadows } from '@/styles/tokens';
 
-type UserFilter = 'all' | AdminUserStatus;
+import { metricLabel, unavailable } from './adminDisplay';
 
-function statusTone(status: AdminUserStatus): 'success' | 'warning' | 'neutral' {
+function statusTone(status: AdminUserStatus | null): 'success' | 'warning' | 'neutral' {
   switch (status) {
     case 'active':
       return 'success';
@@ -30,48 +31,36 @@ function statusTone(status: AdminUserStatus): 'success' | 'warning' | 'neutral' 
   }
 }
 
-function statusLabel(status: AdminUserStatus): string {
+function statusLabel(status: AdminUserStatus | null): string {
   switch (status) {
     case 'active':
       return 'Active';
     case 'onboarding':
       return 'Onboarding';
     case 'inactive':
-    default:
       return 'Inactive';
+    default:
+      return unavailable;
   }
 }
 
-export interface AdminUsersSectionProps {
+export interface AdminUsersSectionProps extends AdminDirectoryControls {
   readonly users: readonly AdminUserRecord[];
 }
 
 export function AdminUsersSection({
-  users,
+  users, query, filter, onQuery, onFilter, total, allTotal, pending,
 }: AdminUsersSectionProps): React.JSX.Element {
-  const [search, setSearch] = useState('');
-  const [filter, setFilter] = useState<UserFilter>('all');
   const [selectedUser, setSelectedUser] = useState<AdminUserRecord | null>(null);
-
-  const filteredUsers = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return users.filter((u) => {
-      if (filter !== 'all' && u.status !== filter) return false;
-      if (!q) return true;
-      return `${u.fullName} ${u.email} ${u.targetCareer} ${u.emirate}`
-        .toLowerCase()
-        .includes(q);
-    });
-  }, [filter, search, users]);
 
   return (
     <View style={styles.root}>
-      <SectionHeader title={`Registered Students (${filteredUsers.length})`} />
+      <SectionHeader title={pending ? 'Registered Students' : `Registered Students (${total})`} />
 
       <SearchBar
-        value={search}
-        onChangeText={setSearch}
-        placeholder="Search by name, email, emirate, or goal..."
+        value={query}
+        onChangeText={onQuery}
+        placeholder="Search by name, emirate, or goal..."
         clearLabel="Clear search"
       />
 
@@ -81,7 +70,7 @@ export function AdminUsersSection({
         contentContainerStyle={styles.filterRow}>
         {(
           [
-            { key: 'all', label: `All (${users.length})` },
+            { key: 'all', label: pending ? 'All' : `All (${allTotal})` },
             { key: 'active', label: 'Active' },
             { key: 'onboarding', label: 'Onboarding' },
             { key: 'inactive', label: 'Inactive' },
@@ -91,25 +80,27 @@ export function AdminUsersSection({
             key={item.key}
             label={item.label}
             selected={filter === item.key}
-            onPress={() => setFilter(item.key)}
+            onPress={() => onFilter(item.key)}
           />
         ))}
       </ScrollView>
 
-      {filteredUsers.length === 0 ? (
+      {pending ? (
+        <ActivityIndicator accessibilityLabel="Loading users" />
+      ) : users.length === 0 ? (
         <EmptyState
           icon="people-outline"
           title="No matching users"
           description="Try clearing the search query or switching status filters."
           actionLabel="Reset filters"
           onAction={() => {
-            setSearch('');
-            setFilter('all');
+            onQuery('');
+            onFilter('all');
           }}
         />
       ) : (
         <View style={styles.listGap}>
-          {filteredUsers.map((user) => (
+          {users.map((user) => (
             <TouchTarget
               key={user.id}
               accessibilityRole="button"
@@ -129,11 +120,11 @@ export function AdminUsersSection({
                     </AppText>
                   </View>
                   <View style={styles.flexOne}>
-                    <AppText variant="body" weight="700" numberOfLines={1}>
+                    <AppText variant="body" weight="700">
                       {user.fullName}
                     </AppText>
-                    <AppText variant="caption" muted numberOfLines={1}>
-                      {user.targetCareer} · {user.emirate}
+                    <AppText variant="caption" muted>
+                      {user.targetCareer ?? unavailable} · {user.emirate ?? unavailable}
                     </AppText>
                   </View>
                 </View>
@@ -149,22 +140,24 @@ export function AdminUsersSection({
                     Profile Completeness
                   </AppText>
                   <AppText variant="caption" weight="700">
-                    {user.profileCompleteness}%
+                    {metricLabel(user.profileCompleteness, '%')}
                   </AppText>
                 </View>
-                <ProgressBar
-                  value={user.profileCompleteness}
-                  height={6}
-                  tone={user.profileCompleteness >= 85 ? 'success' : 'primary'}
-                />
+                {user.profileCompleteness != null && (
+                  <ProgressBar
+                    value={user.profileCompleteness}
+                    height={6}
+                    tone={user.profileCompleteness >= 85 ? 'success' : 'primary'}
+                  />
+                )}
               </View>
 
               <View style={styles.metaFooter}>
                 <AppText variant="caption" muted>
-                  {user.enrolledCoursesCount} courses · {user.completedLessonsCount} lessons
+                  Courses: {metricLabel(user.enrolledCoursesCount)} · Lessons: {metricLabel(user.completedLessonsCount)}
                 </AppText>
                 <AppText variant="caption" muted>
-                  Active {user.lastActiveLabel}
+                  Last active: {user.lastActiveLabel ?? unavailable}
                 </AppText>
               </View>
             </TouchTarget>
@@ -185,7 +178,7 @@ export function AdminUsersSection({
             onPress={() => setSelectedUser(null)}
           />
           {selectedUser ? (
-            <View accessibilityViewIsModal style={styles.modalSheet}>
+            <ScrollView accessibilityViewIsModal style={styles.modalSheet} contentContainerStyle={styles.modalContent} keyboardShouldPersistTaps="handled">
               <View style={styles.rowBetween}>
                 <AppText variant="subtitle" weight="700" style={styles.flexOne}>
                   {selectedUser.fullName}
@@ -199,7 +192,7 @@ export function AdminUsersSection({
 
               <StatusBadge
                 tone={statusTone(selectedUser.status)}
-                label={`${statusLabel(selectedUser.status)} · ${selectedUser.emirate}`}
+                label={`${statusLabel(selectedUser.status)} · ${selectedUser.emirate ?? unavailable}`}
                 style={styles.selfStart}
               />
 
@@ -221,16 +214,16 @@ export function AdminUsersSection({
                       {row.label}
                     </AppText>
                     <AppText variant="bodySmall" weight="600" style={styles.flexOne}>
-                      {row.value}
+                      {row.value ?? unavailable}
                     </AppText>
                   </View>
                 ))}
               </View>
 
-              <View style={styles.statsStrip}>
+              <AdminGrid minCell={92} maxColumns={3}>
                 <View style={styles.miniStat}>
                   <AppText variant="title" weight="700">
-                    {selectedUser.enrolledCoursesCount}
+                    {metricLabel(selectedUser.enrolledCoursesCount)}
                   </AppText>
                   <AppText variant="caption" muted>
                     Courses
@@ -238,7 +231,7 @@ export function AdminUsersSection({
                 </View>
                 <View style={styles.miniStat}>
                   <AppText variant="title" weight="700">
-                    {selectedUser.completedLessonsCount}
+                    {metricLabel(selectedUser.completedLessonsCount)}
                   </AppText>
                   <AppText variant="caption" muted>
                     Lessons
@@ -246,14 +239,14 @@ export function AdminUsersSection({
                 </View>
                 <View style={styles.miniStat}>
                   <AppText variant="title" weight="700">
-                    {selectedUser.skillsCount}
+                    {metricLabel(selectedUser.skillsCount)}
                   </AppText>
                   <AppText variant="caption" muted>
                     Skills
                   </AppText>
                 </View>
-              </View>
-            </View>
+              </AdminGrid>
+            </ScrollView>
           ) : null}
         </View>
       </Modal>
@@ -281,13 +274,16 @@ const styles = StyleSheet.create({
     alignItems: 'stretch',
   },
   rowBetween: {
+    flexWrap: 'wrap',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 8,
   },
   userLeft: {
-    flex: 1,
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: 200,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
@@ -315,6 +311,7 @@ const styles = StyleSheet.create({
     gap: 5,
   },
   metaFooter: {
+    flexWrap: 'wrap',
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
@@ -329,6 +326,10 @@ const styles = StyleSheet.create({
     backgroundColor: masariColors.surface,
     borderTopLeftRadius: masariRadii.xl,
     borderTopRightRadius: masariRadii.xl,
+    maxHeight: '85%',
+    flexGrow: 0,
+  },
+  modalContent: {
     padding: 20,
     gap: 14,
   },
@@ -350,10 +351,6 @@ const styles = StyleSheet.create({
   },
   detailLabel: {
     width: 88,
-  },
-  statsStrip: {
-    flexDirection: 'row',
-    gap: 10,
   },
   miniStat: {
     flex: 1,

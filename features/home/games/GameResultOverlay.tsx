@@ -90,8 +90,8 @@ export function GameResultOverlay({
         <AppText variant="bodySmall" style={styles.subText}>
           {won
             ? c(
-                'Performance rewards have been credited to your Masari wallet.',
-                'تمت إضافة مكافآت الأداء إلى رصيدك في مساري.',
+                'Performance rewards have been credited to your TawteenPro wallet.',
+                'تمت إضافة مكافآت الأداء إلى رصيدك في TawteenPro.',
               )
             : c(
                 'Adjust your strategy and try again or return to the level map.',

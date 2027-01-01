@@ -109,6 +109,14 @@ export function ProfileCvExport({ profile, version }: { profile: MasariStudentPr
         if (a.active()) await savePrivateFile({ format: 'pdf', base64: result.pdf_base64, label: `TawteenPro-${version ? 'Tailored' : 'Profile'}-CV-${layout}` }, c.fail, a.active);
       } catch { throw new Error(c.fail); }
     })} />
+    <SecondaryButton icon="document-text-outline" disabled={!ready || a.busy} label={ar ? 'تصدير ملف Word (DOCX)' : 'Export Word (DOCX)'} onPress={() => void a.run(async () => {
+      if (!cv || !ready) return;
+      try {
+        const result = await apiClient.request<{ docx_base64: string }>('/api/v1/profile/cv-docx', { method: 'POST', appLanguage: language, body: cvPdfRequest(cv, layout, language, photo), timeoutMs: 60_000 });
+        if (!result.docx_base64?.startsWith('UEsDB')) throw new Error();
+        if (a.active()) await savePrivateFile({ format: 'docx', base64: result.docx_base64, label: `TawteenPro-${version ? 'Tailored' : 'Profile'}-CV-${layout}` }, c.fail, a.active);
+      } catch { throw new Error(c.fail); }
+    })} />
     {!!a.error && <AppText accessibilityRole="alert">{a.error}</AppText>}
   </View>;
 }

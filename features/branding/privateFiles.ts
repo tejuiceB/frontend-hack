@@ -9,10 +9,16 @@ import type { ExportFormat } from './cvClient';
 
 const mime = { pdf: 'application/pdf', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', txt: 'text/plain' };
 
-type Source = { format: ExportFormat; path: string } | { format: 'txt'; text: string } | { format: 'pdf'; base64: string; label: string };
+type Source =
+  | { format: ExportFormat; path: string }
+  | { format: 'txt'; text: string }
+  | { format: 'pdf' | 'docx'; base64: string; label: string };
 
 export async function savePrivateFile(source: Source, unavailable: string, active: () => boolean) {
-  const filename = 'base64' in source ? `${source.label}.pdf` : `TawteenPro-${source.format === 'txt' ? 'portfolio' : 'CV'}.${source.format}`;
+  const filename =
+    'base64' in source
+      ? `${source.label}.${source.format}`
+      : `TawteenPro-${source.format === 'txt' ? 'portfolio' : 'CV'}.${source.format}`;
   let url = '', headers: Record<string, string> = {};
   if ('path' in source) {
     // The export POST refreshes the app's token. Never put credentials in a download link.
@@ -25,7 +31,7 @@ export async function savePrivateFile(source: Source, unavailable: string, activ
   if (Platform.OS === 'web') {
     let blob: Blob;
     if (source.format === 'txt') blob = new Blob([source.text], { type: 'text/plain;charset=utf-8' });
-    else if ('base64' in source) blob = new Blob([Uint8Array.from(atob(source.base64), c => c.charCodeAt(0))], { type: mime.pdf });
+    else if ('base64' in source) blob = new Blob([Uint8Array.from(atob(source.base64), c => c.charCodeAt(0))], { type: mime[source.format] });
     else {
       const response = await fetch(url, { headers, cache: 'no-store' });
       if (!response.ok) throw new Error(unavailable);

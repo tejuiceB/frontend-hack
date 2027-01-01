@@ -16,6 +16,12 @@ import {
   StatusBadge,
 } from '@/components/ui';
 import { useAppLocale } from '@/hooks/useAppLocale';
+import {
+  workspaceAgentApi,
+  type WorkspaceSprintPlan,
+  type WorkspaceTaskCoaching,
+} from '@/services/workspaceAgentApi';
+import { useStudentWorkspaceStore } from '@/store/useStudentWorkspaceStore';
 import { masariColors, masariRadii, masariShadows } from '@/styles/tokens';
 import {
   computeAchievementBadges,
@@ -33,7 +39,7 @@ export interface VirtualWorkplaceViewProps {
   readonly onDispatch: (action: Action) => void;
 }
 
-type WorkplaceSection = 'office' | 'customize' | 'tasks' | 'profile';
+type WorkplaceSection = 'office' | 'copilot' | 'tasks' | 'customize' | 'profile';
 
 const TASK_CATEGORIES: readonly {
   readonly key: TaskCategory;
@@ -75,6 +81,22 @@ export function VirtualWorkplaceView({
   const [taskCategory, setTaskCategory] = useState<TaskCategory>('workplace');
   const [filterCategory, setFilterCategory] = useState<'all' | TaskCategory>('all');
   const [energyBanner, setEnergyBanner] = useState<string | null>(null);
+
+  const profile = useStudentWorkspaceStore((s) => s.profile);
+  const careerTarget =
+    profile?.preferred_roles?.[0] ??
+    profile?.career_interests?.[0] ??
+    c('UAE Early-Career Track', 'المسار المهني الإماراتي');
+
+  const [sprintFocus, setSprintFocus] = useState('');
+  const [sprintLoading, setSprintLoading] = useState(false);
+  const [sprintPlan, setSprintPlan] = useState<WorkspaceSprintPlan | null>(null);
+  const [addedSprintIdxs, setAddedSprintIdxs] = useState<Record<number, boolean>>({});
+  const [coachingByTaskId, setCoachingByTaskId] = useState<
+    Record<string, WorkspaceTaskCoaching>
+  >({});
+  const [coachingLoadingId, setCoachingLoadingId] = useState<string | null>(null);
+  const [agentError, setAgentError] = useState<string | null>(null);
 
   const findItem = (id: string) => OFFICE_CATALOG.find((item) => item.id === id);
   const equippedTheme = findItem(state.office.equippedBySlot.theme) ?? OFFICE_CATALOG[0]!;
@@ -130,13 +152,119 @@ export function VirtualWorkplaceView({
     }
   };
 
+  const handleGenerateSprint = async () => {
+    setSprintLoading(true);
+    setAgentError(null);
+    try {
+      const plan = await workspaceAgentApi.planSprint({
+        track: careerTarget,
+        focus_note: sprintFocus.trim(),
+      });
+      setSprintPlan(plan);
+      setAddedSprintIdxs({});
+      onDispatch({
+        type: 'awardEnergy',
+        activityId: `ai-sprint:${plan.sprint_title.slice(0, 32)}`,
+        kind: 'lesson',
+        titleEn: plan.sprint_title,
+        titleAr: plan.sprint_title,
+        energyAmount: 1,
+      });
+    } catch (err: unknown) {
+      setAgentError(
+        err instanceof Error && err.message
+          ? err.message
+          : c(
+              'AI Co-Pilot could not plan the sprint right now. Please retry.',
+              'تعذّر على المساعد الذكي إعداد خطة الأسبوع حالياً. حاول مجدداً.',
+            ),
+      );
+    } finally {
+      setSprintLoading(false);
+    }
+  };
+
+  const handleAddSprintTask = (
+    idx: number,
+    title: string,
+    category: TaskCategory,
+  ) => {
+    if (addedSprintIdxs[idx]) return;
+    onDispatch({
+      type: 'add',
+      id: randomUUID(),
+      title,
+      category,
+    });
+    setAddedSprintIdxs((prev) => ({ ...prev, [idx]: true }));
+  };
+
+  const handleAddAllSprintTasks = () => {
+    if (!sprintPlan) return;
+    const nextAdded: Record<number, boolean> = { ...addedSprintIdxs };
+    sprintPlan.tasks.forEach((item, idx) => {
+      if (!nextAdded[idx]) {
+        onDispatch({
+          type: 'add',
+          id: randomUUID(),
+          title: item.title,
+          category: item.category,
+        });
+        nextAdded[idx] = true;
+      }
+    });
+    setAddedSprintIdxs(nextAdded);
+    setEnergyBanner(
+      c(
+        'Added AI Weekly Sprint tasks to your Task Board!',
+        'تمت إضافة مهام الأسبوع الذكية إلى لوحة مهامك!',
+      ),
+    );
+  };
+
+  const handleCoachTask = async (
+    taskId: string,
+    title: string,
+    category: string,
+  ) => {
+    if (coachingByTaskId[taskId]) {
+      setCoachingByTaskId((prev) => {
+        const copy = { ...prev };
+        delete copy[taskId];
+        return copy;
+      });
+      return;
+    }
+    setCoachingLoadingId(taskId);
+    setAgentError(null);
+    try {
+      const coaching = await workspaceAgentApi.coachTask({
+        task_title: title,
+        task_category: category,
+        track: careerTarget,
+      });
+      setCoachingByTaskId((prev) => ({ ...prev, [taskId]: coaching }));
+    } catch (err: unknown) {
+      setAgentError(
+        err instanceof Error && err.message
+          ? err.message
+          : c(
+              'AI Co-Pilot could not break down this task right now.',
+              'تعذّر تحليل المهمة حالياً.',
+            ),
+      );
+    } finally {
+      setCoachingLoadingId(null);
+    }
+  };
+
   return (
     <View style={styles.root}>
       {/* Top Wallet & Office Bar */}
       <View style={[styles.topStatsRow, { flexDirection: rowDirection }]}>
         <View style={styles.flexOne}>
           <StatCard
-            label={c('Masari Coins', 'عملات مساري')}
+            label={c('TawteenPro Coins', 'عملات TawteenPro')}
             value={String(state.coins)}
             icon="cash-outline"
             tone="violet"
@@ -165,8 +293,9 @@ export function VirtualWorkplaceView({
         {(
           [
             ['office', c('My Office', 'مكتبي')],
+            ['copilot', c('AI Co-Pilot ✨', 'المساعد الذكي ✨')],
+            ['tasks', c('Task Board', 'لوحة المهام')],
             ['customize', c('Customize', 'التخصيص')],
-            ['tasks', c('My Tasks', 'مهامي')],
             ['profile', c('Career', 'إنجازاتي')],
           ] as const
         ).map(([key, label]) => (
@@ -178,6 +307,17 @@ export function VirtualWorkplaceView({
           />
         ))}
       </View>
+
+      {agentError ? (
+        <View style={styles.errorToast}>
+          <AppText
+            variant="caption"
+            accessibilityRole="alert"
+            style={{ color: masariColors.error, textAlign: textAlignStart }}>
+            {agentError}
+          </AppText>
+        </View>
+      ) : null}
 
       {section === 'office' ? (
         <View style={styles.sectionBody}>
@@ -287,21 +427,36 @@ export function VirtualWorkplaceView({
           </View>
 
           <View style={styles.card}>
-            <AppText variant="subtitle" weight="700">
-              {c('Career Shortcuts', 'اختصارات المسار')}
-            </AppText>
+            <View style={[styles.rowBetween, { flexDirection: rowDirection }]}>
+              <View style={styles.flexOne}>
+                <AppText variant="subtitle" weight="700">
+                  {c('AI Workspace Co-Pilot', 'المساعد الذكي للمكتب')}
+                </AppText>
+                <AppText variant="caption" muted>
+                  {c(
+                    `Generate a personalized 4-task weekly sprint for ${careerTarget} & get step-by-step AI task coaching.`,
+                    `أنشئ خطة مهام أسبوعية ذكية لمسار ${careerTarget} واحصل على توجيه عملي خطوة بخطوة.`,
+                  )}
+                </AppText>
+              </View>
+              <StatusBadge
+                tone="violet"
+                icon="sparkles-outline"
+                label={c('AI Agent', 'وكيل ذكي')}
+              />
+            </View>
             <View style={[styles.actionsRow, { flexDirection: rowDirection }]}>
-              <SecondaryButton
+              <PrimaryButton
                 compact
-                icon="mic-outline"
-                label={c('Mock Interviews', 'المقابلات التجريبية')}
-                onPress={() => router.push('/(app)/interviews')}
+                icon="sparkles-outline"
+                label={c('Plan AI Weekly Sprint', 'تخطيط سباق الأسبوع الذكي')}
+                onPress={() => setSection('copilot')}
                 style={styles.flexOne}
               />
               <SecondaryButton
                 compact
                 icon="briefcase-outline"
-                label={c('Workplace Lab', 'مختبر العمل')}
+                label={c('AI Workplace Lab', 'مختبر بيئة العمل')}
                 onPress={() => router.push('/(app)/workplace-lab')}
                 style={styles.flexOne}
               />
@@ -310,13 +465,162 @@ export function VirtualWorkplaceView({
         </View>
       ) : null}
 
+      {section === 'copilot' ? (
+        <View style={styles.sectionBody}>
+          <SectionHeader
+            title={c(
+              'AI Virtual Workspace Co-Pilot',
+              'المساعد الذكي لمساحة العمل والمهام',
+            )}
+          />
+          <View style={styles.card}>
+            <View style={[styles.rowBetween, { flexDirection: rowDirection }]}>
+              <StatusBadge
+                tone="primary"
+                icon="compass-outline"
+                label={careerTarget}
+              />
+              <StatusBadge
+                tone="violet"
+                icon="sparkles-outline"
+                label={c('Gemini Workspace Agent', 'وكيل المكتب الذكي')}
+              />
+            </View>
+            <AppText
+              variant="bodySmall"
+              muted
+              style={{ textAlign: textAlignStart }}>
+              {c(
+                'Tell your AI Workspace Agent what you want to achieve this week (or leave blank for an auto-tailored sprint across Learning, Practice, Interview Prep, and Workplace readiness).',
+                'أخبر وكيل المكتب الذكي بهدفك لهذا الأسبوع (أو اتركه فارغاً لبناء خطة متوازنة تشمل التعلّم والتدريب والمقابلات وبيئة العمل).',
+              )}
+            </AppText>
+            <TextInput
+              value={sprintFocus}
+              onChangeText={setSprintFocus}
+              maxLength={240}
+              placeholder={c(
+                'Optional focus (e.g. Prepare for Dubai tech internship interviews)',
+                'تركيز اختياري (مثال: الاستعداد لمقابلات التدريب التقني في دبي)',
+              )}
+              placeholderTextColor={masariColors.textSecondary}
+              style={[styles.input, { textAlign: textAlignStart }]}
+            />
+            <PrimaryButton
+              icon="sparkles-outline"
+              loading={sprintLoading}
+              disabled={sprintLoading || locked}
+              label={c(
+                'Generate 4-Task AI Sprint',
+                'توليد خطة الأسبوع الذكية (4 مهام)',
+              )}
+              onPress={() => {
+                void handleGenerateSprint();
+              }}
+            />
+          </View>
+
+          {sprintPlan ? (
+            <View style={[styles.card, styles.equippedCard]}>
+              <View style={[styles.rowBetween, { flexDirection: rowDirection }]}>
+                <AppText
+                  variant="subtitle"
+                  weight="700"
+                  style={[styles.flexOne, { textAlign: textAlignStart }]}>
+                  {sprintPlan.sprint_title}
+                </AppText>
+                <PrimaryButton
+                  compact
+                  icon="add-circle-outline"
+                  label={c('Add All to Board', 'إضافة الكل للوحة')}
+                  onPress={handleAddAllSprintTasks}
+                />
+              </View>
+              <AppText
+                variant="bodySmall"
+                style={{ textAlign: textAlignStart }}>
+                {sprintPlan.standup_summary}
+              </AppText>
+              <View style={styles.coachTipBox}>
+                <AppText
+                  variant="caption"
+                  weight="700"
+                  style={{
+                    color: masariColors.violet,
+                    textAlign: textAlignStart,
+                  }}>
+                  {c('AI Standup Priority Tip', 'نصيحة الأولوية اليومية')}
+                </AppText>
+                <AppText
+                  variant="caption"
+                  style={{ textAlign: textAlignStart }}>
+                  {sprintPlan.priority_tip}
+                </AppText>
+              </View>
+
+              {sprintPlan.tasks.map((stItem, idx) => {
+                const catMeta = TASK_CATEGORIES.find(
+                  (x) => x.key === stItem.category,
+                );
+                const added = Boolean(addedSprintIdxs[idx]);
+                return (
+                  <View key={`sp-${idx}`} style={styles.sprintTaskBox}>
+                    <View
+                      style={[
+                        styles.rowBetween,
+                        { flexDirection: rowDirection },
+                      ]}>
+                      <StatusBadge
+                        tone="primary"
+                        label={`${catMeta ? c(catMeta.labelEn, catMeta.labelAr) : stItem.category} · ${stItem.estimated_minutes}m`}
+                      />
+                      <SecondaryButton
+                        compact
+                        disabled={added || locked}
+                        icon={
+                          added ? 'checkmark-circle-outline' : 'add-outline'
+                        }
+                        label={
+                          added
+                            ? c('Added to Board', 'تمت الإضافة')
+                            : c('Add Task', 'أضف للمهام')
+                        }
+                        onPress={() =>
+                          handleAddSprintTask(
+                            idx,
+                            stItem.title,
+                            stItem.category,
+                          )
+                        }
+                      />
+                    </View>
+                    <AppText
+                      variant="bodySmall"
+                      weight="700"
+                      style={{ textAlign: textAlignStart }}>
+                      {stItem.title}
+                    </AppText>
+                    <AppText
+                      variant="caption"
+                      muted
+                      style={{ textAlign: textAlignStart }}>
+                      {stItem.why_it_matters}
+                    </AppText>
+                  </View>
+                );
+              })}
+            </View>
+          ) : null}
+        </View>
+      ) : null}
+
       {section === 'customize' ? (
         <View style={styles.sectionBody}>
           <SectionHeader title={c('Desk & Office Customization', 'تخصيص المكتب والسمات')} />
           <AppText variant="bodySmall" muted>
             {c(
-              `Available balance: ${state.coins} Masari Coins`,
-              `رصيدك المتاح: ${state.coins} عملة مساري`,
+              `Available balance: ${state.coins} TawteenPro Coins`,
+              `رصيدك المتاح: ${state.coins} عملة TawteenPro`,
             )}
           </AppText>
           <View style={[styles.tabRow, { flexDirection: rowDirection }]}>
@@ -530,13 +834,75 @@ export function VirtualWorkplaceView({
                       disabled={locked}
                       onPress={() => handleToggleTask(task.id, task.done)}
                     />
-                    <SecondaryButton
-                      compact
-                      destructive
-                      label={c('Remove', 'إزالة')}
-                      disabled={locked}
-                      onPress={() => onDispatch({ type: 'delete', id: task.id })}
-                    />
+                    <View
+                      style={[
+                        styles.actionsRow,
+                        { flexDirection: rowDirection },
+                      ]}>
+                      <SecondaryButton
+                        compact
+                        icon="sparkles-outline"
+                        loading={coachingLoadingId === task.id}
+                        disabled={coachingLoadingId === task.id}
+                        label={
+                          coachingByTaskId[task.id]
+                            ? c('Hide AI Steps', 'إخفاء خطوات الذكاء')
+                            : c('Ask AI Co-Pilot', 'خطة تنفيذ ذكية')
+                        }
+                        onPress={() => {
+                          void handleCoachTask(
+                            task.id,
+                            task.title,
+                            task.category ?? 'workplace',
+                          );
+                        }}
+                        style={styles.flexOne}
+                      />
+                      <SecondaryButton
+                        compact
+                        destructive
+                        label={c('Remove', 'إزالة')}
+                        disabled={locked}
+                        onPress={() =>
+                          onDispatch({ type: 'delete', id: task.id })
+                        }
+                      />
+                    </View>
+                    {coachingByTaskId[task.id] ? (
+                      <View style={styles.taskCoachBox}>
+                        <AppText
+                          variant="caption"
+                          weight="700"
+                          style={{
+                            color: masariColors.primary,
+                            textAlign: textAlignStart,
+                          }}>
+                          {coachingByTaskId[task.id]!.objective}
+                        </AppText>
+                        {coachingByTaskId[task.id]!.steps.map((stLine, sIdx) => (
+                          <AppText
+                            key={`${task.id}-s-${sIdx}`}
+                            variant="caption"
+                            style={{ textAlign: textAlignStart }}>
+                            • {stLine}
+                          </AppText>
+                        ))}
+                        <View style={styles.templateBox}>
+                          <AppText
+                            variant="caption"
+                            selectable
+                            style={{ textAlign: textAlignStart }}>
+                            {coachingByTaskId[task.id]!.deliverable_template}
+                          </AppText>
+                        </View>
+                        <AppText
+                          variant="caption"
+                          muted
+                          style={{ textAlign: textAlignStart }}>
+                          ✓ {coachingByTaskId[task.id]!.quality_check}
+                        </AppText>
+                      </View>
+                    ) : null}
                   </View>
                 );
               })}
@@ -550,8 +916,8 @@ export function VirtualWorkplaceView({
           <SectionHeader title={c('Career Profile & Achievements', 'الملف المهني والإنجازات')} />
           <AppText variant="bodySmall" muted>
             {c(
-              'Synced locally with your Masari Game Zone and learning practice.',
-              'متزامن محلياً مع ساحة ألعاب مساري وتدريبك.',
+              'Synced locally with your TawteenPro Game Zone and learning practice.',
+              'متزامن محلياً مع ساحة ألعاب TawteenPro وتدريبك.',
             )}
           </AppText>
           <View style={[styles.topStatsRow, { flexDirection: rowDirection }]}>
@@ -716,12 +1082,48 @@ const styles = StyleSheet.create({
     backgroundColor: '#F5FBF9',
   },
   rowBetween: {
+    flexWrap: 'wrap',
     justifyContent: 'space-between',
     alignItems: 'center',
     gap: 8,
   },
   actionsRow: {
+    flexWrap: 'wrap',
     gap: 10,
+  },
+  errorToast: {
+    backgroundColor: '#FCE8E8',
+    borderRadius: masariRadii.md,
+    borderWidth: 1,
+    borderColor: masariColors.error,
+    padding: 12,
+  },
+  coachTipBox: {
+    backgroundColor: masariColors.softLavender,
+    borderRadius: masariRadii.md,
+    padding: 10,
+    gap: 3,
+  },
+  sprintTaskBox: {
+    backgroundColor: masariColors.surface,
+    borderRadius: masariRadii.md,
+    borderWidth: 1,
+    borderColor: masariColors.border,
+    padding: 12,
+    gap: 6,
+  },
+  taskCoachBox: {
+    backgroundColor: masariColors.softSage,
+    borderRadius: masariRadii.md,
+    padding: 12,
+    gap: 6,
+  },
+  templateBox: {
+    backgroundColor: masariColors.surface,
+    borderRadius: masariRadii.sm,
+    borderWidth: 1,
+    borderColor: masariColors.border,
+    padding: 8,
   },
   catalogList: {
     gap: 10,

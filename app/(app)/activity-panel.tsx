@@ -4,10 +4,10 @@ import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { StyleSheet, View } from 'react-native';
 
-import { AppHeader, AppText, ScreenContainer } from '@/components/ui';
+import { AppHeader, AppText, ScreenContainer, SecondaryButton } from '@/components/ui';
 import { useAuth } from '@/features/auth/context/AuthContext';
 import { AgentActivityPanel } from '@/features/home/AgentActivityPanel';
-import { defaultEmptyAgentActivityBoundary } from '@/features/home/agentActivityTypes';
+import { liveAgentActivityBoundary } from '@/features/home/agentActivityTypes';
 import { useAppLocale } from '@/hooks/useAppLocale';
 
 export default function ActivityPanelScreen(): React.JSX.Element {
@@ -19,7 +19,7 @@ export default function ActivityPanelScreen(): React.JSX.Element {
 
   const activityQuery = useQuery({
     queryKey: ['agent-activity-panel', owner],
-    queryFn: () => defaultEmptyAgentActivityBoundary.loadActivities(),
+    queryFn: () => liveAgentActivityBoundary.loadActivities(),
     enabled: !!owner,
   });
 
@@ -34,6 +34,17 @@ export default function ActivityPanelScreen(): React.JSX.Element {
           router.canGoBack() ? router.back() : router.replace('/(app)')
         }
         backLabel={t('profile.backToHome')}
+        rightAction={
+          <SecondaryButton
+            compact
+            icon="refresh-outline"
+            label={locale.isRTL ? 'تحديث' : 'Refresh'}
+            disabled={activityQuery.isFetching}
+            onPress={() => {
+              void activityQuery.refetch();
+            }}
+          />
+        }
       />
 
       <View style={styles.body}>

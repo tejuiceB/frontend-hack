@@ -73,9 +73,9 @@ function RootNavigationShell(): React.JSX.Element | null {
       <Stack.Protected guard={!adminMode}>
         <Stack.Screen name="index" />
         <Stack.Screen name="(auth)" />
+        <Stack.Screen name="(parent)" />
         <Stack.Screen name="(onboarding)" />
         <Stack.Screen name="(app)" />
-        <Stack.Screen name="(parent)" />
         <Stack.Screen name="sample-lesson" />
         <Stack.Screen name="+not-found" />
       </Stack.Protected>

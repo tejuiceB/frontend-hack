@@ -1,4 +1,3 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import Constants from 'expo-constants';
 import React, {
   createContext,
@@ -12,7 +11,6 @@ import React, {
 import { Platform } from 'react-native';
 
 import { StudentReminderSync } from '@/components/StudentReminderSync';
-import { studentRegistrationRepository } from '@/features/auth/studentRegistration';
 import { studentReminders } from '@/services/studentReminders';
 import { apiClient } from '@/services/apiClient';
 import { authApi } from '@/services/authApi';
@@ -138,11 +136,7 @@ export function AuthProvider({ children }: AuthProviderProps): React.JSX.Element
   }, []);
 
   const signOut = useCallback(async () => {
-    await Promise.all([
-      controller.signOut(),
-      studentReminders.bind(null),
-      studentRegistrationRepository(AsyncStorage).clearActiveDraft().catch(() => undefined),
-    ]);
+    await Promise.all([controller.signOut(), studentReminders.bind(null)]);
   }, [controller]);
 
   const retryInitialization = useCallback(async () => {

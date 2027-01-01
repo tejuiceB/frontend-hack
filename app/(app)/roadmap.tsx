@@ -219,7 +219,7 @@ export default function MyRoadmapScreen(): React.JSX.Element {
         <View style={styles.section}>
           <SectionHeader title={t('mustaqbali.roadmap.readinessTitle')} />
           <View style={[styles.gridRow, { flexDirection: locale.rowDirection }]}>
-            <View style={styles.flexOne}>
+            <View style={styles.gridCol}>
               <FeatureCard
                 icon="mic-outline"
                 tone="violet"
@@ -228,7 +228,7 @@ export default function MyRoadmapScreen(): React.JSX.Element {
                 onPress={() => router.push('/(app)/interviews')}
               />
             </View>
-            <View style={styles.flexOne}>
+            <View style={styles.gridCol}>
               <FeatureCard
                 icon="sparkles-outline"
                 tone="primary"
@@ -280,6 +280,7 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   rowBetween: {
+    flexWrap: 'wrap',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 8,
@@ -307,6 +308,7 @@ const styles = StyleSheet.create({
   },
   milestoneLeft: {
     flex: 1,
+    minWidth: 160,
     alignItems: 'center',
     gap: 10,
   },
@@ -326,6 +328,12 @@ const styles = StyleSheet.create({
     minWidth: 0,
   },
   gridRow: {
+    flexWrap: 'wrap',
     gap: 10,
+  },
+  gridCol: {
+    flexGrow: 1,
+    flexBasis: 220,
+    minWidth: 0,
   },
 });

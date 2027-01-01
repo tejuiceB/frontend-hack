@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
-import React, { useMemo, useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import React from 'react';
+import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
 
 import {
   AppText,
@@ -11,12 +11,12 @@ import {
   SectionHeader,
   StatusBadge,
 } from '@/components/ui';
-import type { AdminCourseRecord, AdminCourseStatus } from '@/features/admin/adminTypes';
+import type { AdminDirectoryControls, AdminCourseRecord, AdminCourseStatus } from '@/features/admin/adminTypes';
 import { masariColors, masariRadii, masariShadows } from '@/styles/tokens';
 
-type CourseFilter = 'all' | AdminCourseStatus;
+import { metricLabel, unavailable } from './adminDisplay';
 
-function courseStatusTone(status: AdminCourseStatus): 'success' | 'warning' | 'neutral' {
+function courseStatusTone(status: AdminCourseStatus | null): 'success' | 'warning' | 'neutral' {
   switch (status) {
     case 'active':
       return 'success';
@@ -28,33 +28,22 @@ function courseStatusTone(status: AdminCourseStatus): 'success' | 'warning' | 'n
   }
 }
 
-export interface AdminCoursesSectionProps {
+export interface AdminCoursesSectionProps extends AdminDirectoryControls {
   readonly courses: readonly AdminCourseRecord[];
 }
 
 export function AdminCoursesSection({
-  courses,
+  courses, query, filter, onQuery, onFilter, total, allTotal, pending,
 }: AdminCoursesSectionProps): React.JSX.Element {
-  const [search, setSearch] = useState('');
-  const [filter, setFilter] = useState<CourseFilter>('all');
-
-  const filteredCourses = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return courses.filter((c) => {
-      if (filter !== 'all' && c.status !== filter) return false;
-      if (!q) return true;
-      return `${c.title} ${c.category} ${c.level}`.toLowerCase().includes(q);
-    });
-  }, [courses, filter, search]);
 
   return (
     <View style={styles.root}>
-      <SectionHeader title={`Courses & Participation (${filteredCourses.length})`} />
+      <SectionHeader title={pending ? 'Courses & Participation' : `Courses & Participation (${total})`} />
 
       <SearchBar
-        value={search}
-        onChangeText={setSearch}
-        placeholder="Search courses by title or category..."
+        value={query}
+        onChangeText={onQuery}
+        placeholder="Search courses by title..."
         clearLabel="Clear search"
       />
 
@@ -64,7 +53,7 @@ export function AdminCoursesSection({
         contentContainerStyle={styles.filterRow}>
         {(
           [
-            { key: 'all', label: `All (${courses.length})` },
+            { key: 'all', label: pending ? 'All' : `All (${allTotal})` },
             { key: 'active', label: 'Active' },
             { key: 'draft', label: 'Draft' },
             { key: 'archived', label: 'Archived' },
@@ -74,31 +63,33 @@ export function AdminCoursesSection({
             key={item.key}
             label={item.label}
             selected={filter === item.key}
-            onPress={() => setFilter(item.key)}
+            onPress={() => onFilter(item.key)}
           />
         ))}
       </ScrollView>
 
-      {filteredCourses.length === 0 ? (
+      {pending ? (
+        <ActivityIndicator accessibilityLabel="Loading courses" />
+      ) : courses.length === 0 ? (
         <EmptyState
           icon="book-outline"
           title="No matching courses"
           description="Try clearing the search query or switching status filters."
           actionLabel="Reset filters"
           onAction={() => {
-            setSearch('');
-            setFilter('all');
+            onQuery('');
+            onFilter('all');
           }}
         />
       ) : (
         <View style={styles.listGap}>
-          {filteredCourses.map((course) => (
+          {courses.map((course) => (
             <View key={course.id} style={[styles.courseCard, masariShadows.card]}>
               <View style={styles.rowBetween}>
-                <StatusBadge tone="violet" label={course.category} />
+                <StatusBadge tone="violet" label={course.category ?? unavailable} />
                 <StatusBadge
                   tone={courseStatusTone(course.status)}
-                  label={course.status.toUpperCase()}
+                  label={course.status?.toUpperCase() ?? unavailable}
                 />
               </View>
 
@@ -107,20 +98,22 @@ export function AdminCoursesSection({
               </AppText>
 
               <AppText variant="caption" muted>
-                {`${course.level.charAt(0).toUpperCase()}${course.level.slice(1)} · ${course.totalModules} modules · ${course.totalLessons} lessons · ${course.averageStudyHoursPerWeek}h/wk avg`}
+                Level: {course.level ? course.level.charAt(0).toUpperCase() + course.level.slice(1) : unavailable}
+                {' · '}Modules: {metricLabel(course.totalModules)} · Lessons: {metricLabel(course.totalLessons)}
+                {' · '}Weekly study: {metricLabel(course.averageStudyHoursPerWeek, 'h avg')}
               </AppText>
 
               <View style={styles.metricsRow}>
                 <View style={styles.metricPill}>
                   <Ionicons name="people-outline" size={14} color={masariColors.primary} />
                   <AppText variant="caption" weight="700" style={styles.metricText}>
-                    {course.enrolledStudents} enrolled
+                    Enrolled: {metricLabel(course.enrolledStudents)}
                   </AppText>
                 </View>
                 <View style={styles.metricPill}>
                   <Ionicons name="flame-outline" size={14} color={masariColors.violet} />
                   <AppText variant="caption" weight="700" style={styles.metricViolet}>
-                    {course.activeThisWeek} active this week
+                    Active this week: {metricLabel(course.activeThisWeek)}
                   </AppText>
                 </View>
               </View>
@@ -128,18 +121,20 @@ export function AdminCoursesSection({
               <View style={styles.progressWrap}>
                 <View style={styles.rowBetween}>
                   <AppText variant="caption" muted>
-                    Average Completion
+                    Course Completion
                   </AppText>
                   <AppText variant="caption" weight="700">
-                    {course.completionRate}%
+                    {metricLabel(course.completionRate, '%')}
                   </AppText>
                 </View>
-                <ProgressBar
-                  value={course.completionRate}
-                  height={7}
-                  tone={course.completionRate >= 75 ? 'success' : 'primary'}
-                  accessibilityLabel={`${course.title} completion rate`}
-                />
+                {course.completionRate != null && (
+                  <ProgressBar
+                    value={course.completionRate}
+                    height={7}
+                    tone={course.completionRate >= 75 ? 'success' : 'primary'}
+                    accessibilityLabel={`${course.title} completion rate`}
+                  />
+                )}
               </View>
             </View>
           ))}
@@ -168,6 +163,7 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   rowBetween: {
+    flexWrap: 'wrap',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -179,6 +175,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   metricPill: {
+    maxWidth: '100%',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
@@ -190,9 +187,11 @@ const styles = StyleSheet.create({
     paddingVertical: 5,
   },
   metricText: {
+    flexShrink: 1,
     color: masariColors.primary,
   },
   metricViolet: {
+    flexShrink: 1,
     color: masariColors.violet,
   },
   progressWrap: {

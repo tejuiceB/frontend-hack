@@ -602,7 +602,7 @@ describe('Masari Phase 3 Complete Student Experience — Language, RTL/LTR, Rout
     assert.equal(
       assistantRouteSource.includes('useGuidanceThread') &&
         assistantRouteSource.includes('<GuidanceVoice threadId={id}') &&
-        assistantRouteSource.includes('aiSourcesLabel'),
+        assistantRouteSource.includes('Linking.openURL'),
       true,
       'Text and voice must use the same persistent guidance thread and retain cited links',
     );

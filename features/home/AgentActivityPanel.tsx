@@ -281,14 +281,16 @@ const styles = StyleSheet.create({
     borderColor: masariColors.errorBorder,
   },
   cardHeader: {
+    flexWrap: 'wrap',
     justifyContent: 'space-between',
     alignItems: 'center',
-    gap: 10,
+    gap: 8,
   },
   agentBadgeRow: {
     alignItems: 'center',
     gap: 8,
     flex: 1,
+    minWidth: 150,
   },
   metaRow: {
     gap: 6,

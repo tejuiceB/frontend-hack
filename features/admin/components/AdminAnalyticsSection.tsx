@@ -1,3 +1,4 @@
+import { AdminGrid } from './AdminGrid';
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
 
@@ -10,6 +11,7 @@ import {
 import type { AdminAnalyticsData } from '@/features/admin/adminTypes';
 import { masariColors, masariRadii, masariShadows } from '@/styles/tokens';
 import { AdminBarChart } from './AdminBarChart';
+import { metricLabel, unavailable } from './adminDisplay';
 
 export interface AdminAnalyticsSectionProps {
   readonly data: AdminAnalyticsData;
@@ -22,30 +24,30 @@ export function AdminAnalyticsSection({
     <View style={styles.root}>
       <SectionHeader title="Performance & Retention" />
 
-      <View style={styles.kpiRow}>
+      <AdminGrid minCell={134} maxColumns={3}>
         <StatCard
           icon="time-outline"
           tone="primary"
-          value={`${data.averageSessionMinutes}m`}
+          value={metricLabel(data.averageSessionMinutes, 'm')}
           label="Avg Study Session"
         />
         <StatCard
           icon="repeat-outline"
           tone="success"
-          value={`${data.weeklyRetentionRate}%`}
+          value={metricLabel(data.weeklyRetentionRate, '%')}
           label="Weekly Retention"
         />
         <StatCard
           icon="mic-outline"
           tone="violet"
-          value={`${data.interviewCompletionRate}%`}
+          value={metricLabel(data.interviewCompletionRate, '%')}
           label="Interview Finish"
         />
-      </View>
+      </AdminGrid>
 
       <AdminBarChart
         title="Weekly Active Learners"
-        subtitle="Daily active students across the past 7 days"
+        subtitle="Learners creating courses or earning lessons each day · UTC"
         data={data.weeklyActiveLearners}
         orientation="vertical"
         barColor={masariColors.primary}
@@ -65,6 +67,7 @@ export function AdminAnalyticsSection({
           Engagement Benchmarks
         </AppText>
         <View style={styles.metricsList}>
+          {data.engagementMetrics.length === 0 && <AppText variant="bodySmall" muted>No engagement benchmarks available.</AppText>}
           {data.engagementMetrics.map((metric) => (
             <View key={metric.id} style={styles.metricRow}>
               <View style={styles.rowBetween}>
@@ -72,15 +75,20 @@ export function AdminAnalyticsSection({
                   {metric.title}
                 </AppText>
                 <AppText variant="bodySmall" weight="700">
-                  {metric.valueLabel}
+                  {metric.valueLabel ?? metricLabel(metric.percentage, '%')}
                 </AppText>
               </View>
-              <ProgressBar
-                value={metric.percentage}
-                height={8}
-                tone={metric.tone === 'warning' ? 'primary' : metric.tone}
-                accessibilityLabel={metric.title}
-              />
+              {metric.percentage == null && metric.valueLabel != null && (
+                <AppText variant="caption" muted>Benchmark percentage: {unavailable}</AppText>
+              )}
+              {metric.percentage != null && (
+                <ProgressBar
+                  value={metric.percentage}
+                  height={8}
+                  tone={metric.tone === 'warning' ? 'primary' : metric.tone}
+                  accessibilityLabel={metric.title}
+                />
+              )}
             </View>
           ))}
         </View>
@@ -92,10 +100,6 @@ export function AdminAnalyticsSection({
 const styles = StyleSheet.create({
   root: {
     gap: 16,
-  },
-  kpiRow: {
-    flexDirection: 'row',
-    gap: 8,
   },
   card: {
     backgroundColor: masariColors.surface,
@@ -112,6 +116,7 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   rowBetween: {
+    flexWrap: 'wrap',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',

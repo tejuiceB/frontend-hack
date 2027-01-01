@@ -1,282 +1,487 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Redirect, useRouter, type Href } from 'expo-router';
+import { useRouter, type Href } from 'expo-router';
 import React from 'react';
 import { useTranslation } from 'react-i18next';
-import { StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
 import {
-  AppHeader,
   AppText,
-  EmptyState,
-  LoadingSkeleton,
+  PrimaryButton,
   ProgressBar,
-  ScreenContainer,
   SecondaryButton,
   SectionHeader,
   StatCard,
   StatusBadge,
 } from '@/components/ui';
+import { formatShortDate } from '@/features/parent/ParentDashboardSections';
+import { ParentPortalShell } from '@/features/parent/ParentPortalShell';
 import {
-  buildDemoStudentSnapshot,
-  canAccessParentDashboard,
-  findInvitationForParent,
-  parentPortalRepository,
-  type ParentPortalAction,
-} from '@/features/parent/parentPortalRepository';
+  PARENT_NAV_ITEMS,
+  useParentPortalData,
+} from '@/features/parent/useParentPortalData';
 import { useAppLocale } from '@/hooks/useAppLocale';
 import { masariColors, masariRadii, masariShadows } from '@/styles/tokens';
 
-const portalRepo = parentPortalRepository(AsyncStorage);
-
-export default function ParentDashboardScreen(): React.JSX.Element {
+export default function ParentOverviewDashboardScreen(): React.JSX.Element {
   const { t } = useTranslation('common');
   const locale = useAppLocale();
   const router = useRouter();
-  const qc = useQueryClient();
+  const portal = useParentPortalData();
 
-  const portalQuery = useQuery({
-    queryKey: ['parent-portal-v1'],
-    queryFn: () => portalRepo.load(),
-  });
+  const activeStudent = portal.activeStudent;
+  const st = activeStudent?.student;
+  const readiness = st?.readiness_breakdown;
+  const roadmap = st?.roadmap_summary;
+  const tasks = st?.tasks ?? [];
+  const doneCount = tasks.filter((item) => item.done).length;
+  const deadlines = st?.upcoming_deadlines ?? [];
+  const nearestDays = deadlines.reduce<number | null>((best, d) => {
+    if (typeof d.days_remaining !== 'number' || d.days_remaining < 0) return best;
+    return best === null ? d.days_remaining : Math.min(best, d.days_remaining);
+  }, null);
 
-  const mutation = useMutation({
-    mutationFn: (action: ParentPortalAction) => portalRepo.save(action),
-    onSuccess: (nextState) => {
-      qc.setQueryData(['parent-portal-v1'], nextState);
-    },
-  });
+  const passportSkills = st?.passport_skills ?? [];
+  const aiVerifiedCount =
+    readiness?.verified_skills_count ??
+    passportSkills.filter((sk) => sk.reviewed_by_ai).length;
+  const endorsementsCount = st?.guardian_endorsements?.length ?? 0;
 
-  if (portalQuery.isPending) {
-    return (
-      <ScreenContainer scrollable>
-        <LoadingSkeleton rows={5} />
-      </ScreenContainer>
-    );
-  }
+  const approvals = st?.application_approvals ?? [];
+  const pendingSignOffCount = approvals.filter(
+    (a) =>
+      a.status === 'DRAFT' &&
+      a.parent_approval_required &&
+      a.student_approved &&
+      !a.parent_approved,
+  ).length;
+  const sentCount = approvals.filter((a) => a.status === 'SENT').length;
+  const interviewCount = approvals.filter(
+    (a) => a.last_reply?.type === 'interview',
+  ).length;
 
-  const state = portalQuery.data;
-  if (!state) {
-    return <Redirect href={'/(parent)/auth' as Href} />;
-  }
+  const profileCompletionPct =
+    readiness?.profile_completion_pct ?? st?.profile_completion_pct ?? 100;
+  const maxCommute = st?.guardian_settings?.max_commute_minutes ?? 30;
+  const parentGoalsCount = st?.parent_goals?.length ?? 0;
 
-  const access = canAccessParentDashboard(state);
-  if (!access.allowed) {
-    if (
-      access.reason === 'unauthenticated' ||
-      access.reason === 'unverified_otp' ||
-      access.reason === 'no_invite'
-    ) {
-      return <Redirect href={'/(parent)/auth' as Href} />;
-    }
-    return <Redirect href={'/(parent)/consent' as Href} />;
-  }
+  const careerChips = Array.from(
+    new Set(
+      [
+        ...(st?.career_goal ? [st.career_goal] : []),
+        ...(st?.preferred_roles ?? []),
+        ...(st?.career_interests ?? []),
+      ]
+        .map((c) => c.trim())
+        .filter(Boolean),
+    ),
+  ).slice(0, 4);
 
-  const invite = findInvitationForParent(state)!;
-  const snapshot =
-    state.snapshotsByStudentUid[invite.studentUid] ??
-    buildDemoStudentSnapshot({
-      studentUid: invite.studentUid,
-      studentName: invite.studentName,
-    });
-
-  const completedTasks = snapshot.tasks.filter((task) => task.done);
+  const go = (route: string) => router.replace(route as Href);
 
   return (
-    <ScreenContainer scrollable edges={['top', 'bottom', 'left', 'right']} contentStyle={styles.container}>
-      <AppHeader
-        title={t('parentPortal.dashboardTitle')}
-        subtitle={snapshot.studentName}
-        showBrandMark
-        rightAction={
+    <ParentPortalShell
+      activeScreen="overview"
+      title={t('parentPortal.dashboardTitle')}
+      portal={portal}>
+      {/* 1. Student Identity, Career Track & Readiness Card */}
+      <View style={[styles.card, masariShadows.card]}>
+        <View style={[styles.rowBetween, { flexDirection: locale.rowDirection }]}>
+          <View style={styles.flexOne}>
+            <AppText
+              variant="subtitle"
+              weight="700"
+              style={{ textAlign: locale.textAlignStart }}>
+              {st?.full_name || activeStudent?.student_name}
+              {typeof (st?.age ?? activeStudent?.student_age) === 'number'
+                ? ` (${st?.age ?? activeStudent?.student_age})`
+                : ''}
+            </AppText>
+            <AppText
+              variant="caption"
+              muted
+              style={{ textAlign: locale.textAlignStart }}>
+              {[
+                st?.education_level?.replace(/_/g, ' '),
+                st?.institution,
+                st?.emirate,
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            </AppText>
+          </View>
+          <StatusBadge
+            tone="success"
+            icon="shield-checkmark-outline"
+            label={t('parentPortal.statusApproved')}
+          />
+        </View>
+
+        {careerChips.length > 0 ? (
+          <View style={[styles.chipsRow, { flexDirection: locale.rowDirection }]}>
+            {careerChips.map((chip, idx) => (
+              <StatusBadge
+                key={`${chip}-${idx}`}
+                tone={idx === 0 ? 'primary' : 'neutral'}
+                icon={idx === 0 ? 'compass-outline' : 'sparkles-outline'}
+                label={chip}
+              />
+            ))}
+          </View>
+        ) : null}
+
+        <View style={styles.progressSection}>
+          <View style={[styles.rowBetween, { flexDirection: locale.rowDirection }]}>
+            <AppText variant="caption" weight="700">
+              {locale.isRTL
+                ? 'جاهزية المسار المهني والملف'
+                : 'Overall Career & Profile Readiness'}
+            </AppText>
+            <AppText variant="caption" weight="700" style={{ color: masariColors.primary }}>
+              {roadmap ? `${roadmap.completed_steps}/${roadmap.total_steps}` : `${profileCompletionPct}%`}
+            </AppText>
+          </View>
+          <ProgressBar
+            value={roadmap ? roadmap.progress_pct : profileCompletionPct}
+            tone="primary"
+          />
+        </View>
+
+        <View style={[styles.chipsRow, { flexDirection: locale.rowDirection }]}>
+          <StatusBadge
+            tone={readiness?.cv_ready !== false ? 'success' : 'warning'}
+            icon="document-text-outline"
+            label={
+              readiness?.cv_ready !== false
+                ? locale.isRTL
+                  ? 'سيرة آمنة جاهزة'
+                  : 'Teen-Safe CV Ready'
+                : locale.isRTL
+                  ? 'السيرة قيد الإعداد'
+                  : 'CV In Progress'
+            }
+          />
           <StatusBadge
             tone="primary"
-            icon="eye-outline"
-            label={t('parentPortal.readOnlyBadge')}
+            icon="car-outline"
+            label={
+              locale.isRTL
+                ? `حد التنقل: ≤${maxCommute}د`
+                : `Commute Guardrail: ≤${maxCommute}m`
+            }
           />
+          {st?.last_active_at ? (
+            <StatusBadge
+              tone="neutral"
+              icon="time-outline"
+              label={
+                locale.isRTL
+                  ? `نشط: ${formatShortDate(st.last_active_at).slice(0, 10)}`
+                  : `Active: ${formatShortDate(st.last_active_at).slice(0, 10)}`
+              }
+            />
+          ) : null}
+        </View>
+      </View>
+
+      {/* 2. Clickable 6-KPI Summary Grid (Jumps straight to dedicated screens) */}
+      <View style={[styles.statsRow, { flexDirection: locale.rowDirection }]}>
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => go('/(parent)/parent-learning')}
+          style={styles.statCol}>
+          <StatCard
+            icon="checkmark-done-outline"
+            label={locale.isRTL ? 'المهام والأهداف' : 'Tasks & Goals'}
+            value={`${doneCount}/${tasks.length}`}
+            tone="primary"
+          />
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => go('/(parent)/parent-career')}
+          style={styles.statCol}>
+          <StatCard
+            icon="calendar-outline"
+            label={locale.isRTL ? 'المواعيد والفرص' : 'Deadlines'}
+            value={
+              nearestDays !== null
+                ? `${deadlines.length} (${nearestDays}d)`
+                : String(deadlines.length)
+            }
+            tone="warning"
+          />
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => go('/(parent)/parent-applications')}
+          style={styles.statCol}>
+          <StatCard
+            icon="mail-open-outline"
+            label={locale.isRTL ? 'طلبات التقديم' : 'Applications'}
+            value={
+              pendingSignOffCount > 0
+                ? `${pendingSignOffCount} pending / ${approvals.length}`
+                : `${sentCount} sent / ${approvals.length}`
+            }
+            tone={pendingSignOffCount > 0 ? 'warning' : 'violet'}
+          />
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => go('/(parent)/parent-skills')}
+          style={styles.statCol}>
+          <StatCard
+            icon="ribbon-outline"
+            label={locale.isRTL ? 'جواز المهارات' : 'Skills & Endorsed'}
+            value={`${aiVerifiedCount} AI · ${endorsementsCount} ★`}
+            tone="primary"
+          />
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => go('/(parent)/parent-activity')}
+          style={styles.statCol}>
+          <StatCard
+            icon="pulse-outline"
+            label={locale.isRTL ? 'نشاط الذكاء' : 'AI Milestones'}
+            value={String(st?.recent_activities?.length ?? 0)}
+            tone="violet"
+          />
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => go('/(parent)/parent-controls')}
+          style={styles.statCol}>
+          <StatCard
+            icon="shield-checkmark-outline"
+            label={locale.isRTL ? 'حماية الخصوصية' : 'Privacy Guard'}
+            value={locale.isRTL ? '0 بيانات خاصة' : 'Zero PII'}
+            tone="primary"
+          />
+        </Pressable>
+      </View>
+
+      {/* 3. Priority Action Center (Only immediate items requiring parent attention) */}
+      <SectionHeader
+        title={
+          locale.isRTL
+            ? 'مركز الإجراءات السريعة لولي الأمر'
+            : 'Priority Guardian Actions'
         }
       />
-
-      <View style={styles.body}>
-        <View style={[styles.card, masariShadows.card]}>
-          <View style={[styles.rowBetween, { flexDirection: locale.rowDirection }]}>
-            <View style={styles.flexOne}>
-              <AppText variant="subtitle" weight="700" style={{ textAlign: locale.textAlignStart }}>
-                {snapshot.studentName}
-              </AppText>
-              <AppText variant="caption" muted style={{ textAlign: locale.textAlignStart }}>
-                {snapshot.educationLevelLabel} · {snapshot.careerGoal}
-              </AppText>
-            </View>
-            <StatusBadge
-              tone="success"
-              icon="shield-checkmark-outline"
-              label={t('parentPortal.statusApproved')}
-            />
-          </View>
-        </View>
-
-        <View style={[styles.statsRow, { flexDirection: locale.rowDirection }]}>
-          <View style={styles.flexOne}>
-            <StatCard
-              icon="checkmark-done-outline"
-              label={locale.isRTL ? 'مهام مكتملة' : 'Tasks Done'}
-              value={`${completedTasks.length}/${snapshot.tasks.length}`}
-              tone="primary"
-            />
-          </View>
-          <View style={styles.flexOne}>
-            <StatCard
-              icon="calendar-outline"
-              label={locale.isRTL ? 'مواعيد قادمة' : 'Deadlines'}
-              value={String(snapshot.upcomingDeadlines.length)}
-              tone="violet"
-            />
-          </View>
-          <View style={styles.flexOne}>
-            <StatCard
-              icon="compass-outline"
-              label={locale.isRTL ? 'رحلات التعلم' : 'Learning Paths'}
-              value={String(snapshot.learningPathsCount)}
-              tone="primary"
-            />
-          </View>
-        </View>
-
-        <SectionHeader title={t('parentPortal.tasksSection')} />
-        <View style={[styles.card, masariShadows.card]}>
-          {snapshot.tasks.length === 0 ? (
-            <EmptyState
-              icon="checkbox-outline"
-              title={locale.isRTL ? 'لا توجد مهام مسجلة' : 'No tasks recorded yet'}
-              description={locale.isRTL ? 'ستظهر مهام الطالب هنا بمجرد إضافتها.' : 'Student tasks will appear here once added.'}
-            />
-          ) : (
-            snapshot.tasks.map((task) => (
-              <View key={task.id} style={[styles.itemRow, { flexDirection: locale.rowDirection }]}>
-                <Ionicons
-                  name={task.done ? 'checkmark-circle' : 'ellipse-outline'}
-                  size={18}
-                  color={task.done ? masariColors.success : masariColors.textSecondary}
-                />
-                <AppText variant="bodySmall" style={[styles.flexOne, { textAlign: locale.textAlignStart }]}>
-                  {task.title}
+      <View style={[styles.card, masariShadows.card]}>
+        {pendingSignOffCount > 0 ? (
+          <View style={styles.priorityBoxWarning}>
+            <View style={[styles.rowBetween, { flexDirection: locale.rowDirection }]}>
+              <View style={styles.flexOne}>
+                <AppText
+                  variant="bodySmall"
+                  weight="700"
+                  style={{ textAlign: locale.textAlignStart }}>
+                  {locale.isRTL
+                    ? `${pendingSignOffCount} طلب تقديم بانتظار توقيعك`
+                    : `${pendingSignOffCount} Application Draft Awaiting Your Sign-Off`}
                 </AppText>
+                <AppText
+                  variant="caption"
+                  muted
+                  style={{ textAlign: locale.textAlignStart }}>
+                  {locale.isRTL
+                    ? 'افحص السيرة الذاتية المرفقة ورسالة التقديم لاعتماد الإرسال أو كتابة ملاحظة.'
+                    : 'Review the 1-page teen-safe CV and cover letter to approve sending or send feedback.'}
+                </AppText>
+              </View>
+              <PrimaryButton
+                compact
+                icon="checkmark-done-outline"
+                label={locale.isRTL ? 'مراجعة الآن' : 'Review & Sign Off'}
+                onPress={() => go('/(parent)/parent-applications')}
+              />
+            </View>
+          </View>
+        ) : null}
+
+        {interviewCount > 0 ? (
+          <View style={styles.priorityBoxSuccess}>
+            <View style={[styles.rowBetween, { flexDirection: locale.rowDirection }]}>
+              <View style={styles.flexOne}>
+                <AppText
+                  variant="bodySmall"
+                  weight="700"
+                  style={{ textAlign: locale.textAlignStart }}>
+                  {locale.isRTL
+                    ? `وردت ${interviewCount} دعوة مقابلة من جهة التدريب`
+                    : `${interviewCount} Employer Interview Invitation Received`}
+                </AppText>
+                <AppText
+                  variant="caption"
+                  muted
+                  style={{ textAlign: locale.textAlignStart }}>
+                  {locale.isRTL
+                    ? 'يمكنك الاطلاع على ملخص الدعوة أو تعيين هدف تدريب على المقابلة.'
+                    : 'View the employer reply summary or assign an interview prep goal.'}
+                </AppText>
+              </View>
+              <SecondaryButton
+                compact
+                icon="eye-outline"
+                label={locale.isRTL ? 'عرض الرد' : 'View Reply'}
+                onPress={() => go('/(parent)/parent-applications')}
+              />
+            </View>
+          </View>
+        ) : null}
+
+        <View style={[styles.rowBetween, { flexDirection: locale.rowDirection }]}>
+          <View style={styles.flexOne}>
+            <AppText
+              variant="bodySmall"
+              weight="700"
+              style={{ textAlign: locale.textAlignStart }}>
+              {locale.isRTL
+                ? `الأهداف الدراسية المعينة (${parentGoalsCount}) والفرص المتاحة (${deadlines.length})`
+                : `Guardian Study Goals (${parentGoalsCount}) & Matched Opportunities (${deadlines.length})`}
+            </AppText>
+            <AppText
+              variant="caption"
+              muted
+              style={{ textAlign: locale.textAlignStart }}>
+              {locale.isRTL
+                ? 'استخدم القائمة الجانبية لفتح كل شاشة بشكل مستقل ومنظّم.'
+                : 'Use the sidebar or the workspace cards below to open each dedicated screen.'}
+            </AppText>
+          </View>
+          <SecondaryButton
+            compact
+            icon="add-circle-outline"
+            label={locale.isRTL ? 'تعيين هدف دراسي' : 'Assign Study Goal'}
+            onPress={() => go('/(parent)/parent-learning')}
+          />
+        </View>
+      </View>
+
+      {/* 4. Dedicated Parent Workspace Screens Directory */}
+      <SectionHeader
+        title={
+          locale.isRTL
+            ? 'أقسام بوابة ولي الأمر'
+            : 'Parent Portal Workspace Screens'
+        }
+      />
+      <View style={[styles.modulesGrid, { flexDirection: locale.rowDirection }]}>
+        {PARENT_NAV_ITEMS.filter((i) => i.key !== 'overview').map((mod) => (
+          <Pressable
+            key={mod.key}
+            accessibilityRole="button"
+            onPress={() => go(mod.route)}
+            style={[styles.moduleCard, masariShadows.card]}>
+            <View
+              style={[styles.rowBetween, { flexDirection: locale.rowDirection }]}>
+              <View style={styles.moduleIconWrap}>
+                <Ionicons
+                  name={mod.icon}
+                  size={20}
+                  color={masariColors.primary}
+                />
+              </View>
+              {mod.key === 'applications' && pendingSignOffCount > 0 ? (
                 <StatusBadge
-                  tone={task.done ? 'success' : 'neutral'}
+                  tone="warning"
                   label={
-                    task.done
-                      ? locale.isRTL ? 'مكتمل' : 'Done'
-                      : locale.isRTL ? 'قيد التنفيذ' : 'Pending'
+                    locale.isRTL
+                      ? `${pendingSignOffCount} بانتظارك`
+                      : `${pendingSignOffCount} Pending`
                   }
                 />
-              </View>
-            ))
-          )}
-        </View>
-
-        <SectionHeader title={t('parentPortal.deadlinesSection')} />
-        <View style={[styles.card, masariShadows.card]}>
-          {snapshot.upcomingDeadlines.length === 0 ? (
-            <EmptyState
-              icon="calendar-clear-outline"
-              title={locale.isRTL ? 'لا توجد مواعيد قادمة' : 'No upcoming deadlines'}
-              description={locale.isRTL ? 'لم يحفظ الطالب فرصاً بمواعيد إغلاق حالياً.' : 'No saved opportunity deadlines yet.'}
-            />
-          ) : (
-            snapshot.upcomingDeadlines.map((item) => (
-              <View key={item.id} style={[styles.itemRow, { flexDirection: locale.rowDirection }]}>
-                <Ionicons name="time-outline" size={18} color={masariColors.violet} />
-                <View style={styles.flexOne}>
-                  <AppText variant="bodySmall" weight="600" style={{ textAlign: locale.textAlignStart }}>
-                    {item.title}
-                  </AppText>
-                  <AppText variant="caption" muted style={{ textAlign: locale.textAlignStart }}>
-                    {item.organization}
-                  </AppText>
-                </View>
-                <StatusBadge tone="warning" label={item.deadline} />
-              </View>
-            ))
-          )}
-        </View>
-
-        <SectionHeader title={t('parentPortal.progressSection')} />
-        <View style={[styles.card, masariShadows.card]}>
-          <View style={[styles.rowBetween, { flexDirection: locale.rowDirection }]}>
-            <AppText variant="bodySmall" weight="700">
-              {locale.isRTL ? 'اكتمال الملف المهني' : 'Profile Readiness'}
-            </AppText>
-            <StatusBadge tone="primary" label={`${snapshot.profileCompletionPct}%`} />
-          </View>
-          <ProgressBar value={snapshot.profileCompletionPct} tone="primary" />
-          <View style={[styles.rowBetween, { flexDirection: locale.rowDirection }]}>
-            <AppText variant="caption" muted>
-              {locale.isRTL ? 'الفرص المحفوظة' : 'Saved Opportunities'}: {snapshot.savedOpportunitiesCount}
-            </AppText>
-            <AppText variant="caption" muted>
-              {locale.isRTL ? 'طلبات التقديم' : 'Applications'}: {snapshot.applicationsCount}
-            </AppText>
-          </View>
-        </View>
-
-        <SectionHeader title={t('parentPortal.notificationsSection')} />
-        <View style={[styles.card, masariShadows.card]}>
-          {snapshot.notifications.map((notif) => (
-            <View key={notif.id} style={[styles.itemRow, { flexDirection: locale.rowDirection }]}>
-              <Ionicons name="notifications-outline" size={18} color={masariColors.primary} />
-              <View style={styles.flexOne}>
-                <AppText variant="bodySmall" weight="700" style={{ textAlign: locale.textAlignStart }}>
-                  {notif.title}
-                </AppText>
-                <AppText variant="caption" muted style={{ textAlign: locale.textAlignStart }}>
-                  {notif.body}
-                </AppText>
-              </View>
-              <AppText variant="caption" muted>
-                {notif.dateLabel}
-              </AppText>
+              ) : (
+                <Ionicons
+                  name={
+                    locale.isRTL
+                      ? 'chevron-back-outline'
+                      : 'chevron-forward-outline'
+                  }
+                  size={18}
+                  color={masariColors.textSecondary}
+                />
+              )}
             </View>
-          ))}
-        </View>
-
-        <SecondaryButton
-          destructive
-          icon="log-out-outline"
-          label={t('parentPortal.signOutParent')}
-          onPress={() => {
-            void mutation.mutateAsync({ type: 'signOutParent' }).then(() => {
-              router.replace('/(auth)/login');
-            });
-          }}
-        />
+            <AppText
+              variant="bodySmall"
+              weight="700"
+              style={{ textAlign: locale.textAlignStart }}>
+              {locale.isRTL ? mod.titleAr : mod.titleEn}
+            </AppText>
+            <AppText
+              variant="caption"
+              muted
+              style={{ textAlign: locale.textAlignStart }}>
+              {locale.isRTL ? mod.descAr : mod.descEn}
+            </AppText>
+          </Pressable>
+        ))}
       </View>
-    </ScreenContainer>
+    </ParentPortalShell>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { paddingHorizontal: 0, paddingVertical: 0, maxWidth: '100%' },
-  body: { padding: 20, gap: 14, maxWidth: 720, width: '100%', alignSelf: 'center', paddingBottom: 36 },
-  flexOne: { flex: 1 },
-  statsRow: { gap: 10 },
   card: {
     backgroundColor: masariColors.surface,
     borderRadius: masariRadii.lg,
     borderWidth: 1,
     borderColor: masariColors.border,
     padding: 16,
-    gap: 10,
+    gap: 12,
   },
+  progressSection: {
+    gap: 6,
+    paddingTop: 4,
+  },
+  chipsRow: { flexWrap: 'wrap', gap: 8, alignItems: 'center' },
   rowBetween: {
+    flexWrap: 'wrap',
     justifyContent: 'space-between',
     alignItems: 'center',
+    gap: 10,
+  },
+  flexOne: { flex: 1, minWidth: 150, gap: 2 },
+  statsRow: { flexWrap: 'wrap', gap: 10 },
+  statCol: { flexGrow: 1, flexBasis: 145, minWidth: 135 },
+  priorityBoxWarning: {
+    backgroundColor: '#FFF9EB',
+    borderRadius: masariRadii.md,
+    borderWidth: 1,
+    borderColor: masariColors.warning,
+    padding: 12,
+  },
+  priorityBoxSuccess: {
+    backgroundColor: masariColors.softSage,
+    borderRadius: masariRadii.md,
+    borderWidth: 1,
+    borderColor: masariColors.primary,
+    padding: 12,
+  },
+  modulesGrid: {
+    flexWrap: 'wrap',
+    gap: 12,
+  },
+  moduleCard: {
+    flexGrow: 1,
+    flexBasis: 230,
+    minWidth: 210,
+    backgroundColor: masariColors.surface,
+    borderRadius: masariRadii.lg,
+    borderWidth: 1,
+    borderColor: masariColors.border,
+    padding: 14,
     gap: 8,
   },
-  itemRow: {
+  moduleIconWrap: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    backgroundColor: masariColors.softSage,
     alignItems: 'center',
-    gap: 10,
-    paddingVertical: 4,
+    justifyContent: 'center',
   },
 });

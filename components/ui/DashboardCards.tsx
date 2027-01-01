@@ -275,13 +275,15 @@ export function StatCard({
       <AppText
         variant="title"
         weight="700"
+        numberOfLines={1}
+        adjustsFontSizeToFit
         style={{ textAlign: locale.textAlignStart }}>
         {value}
       </AppText>
       <AppText
         variant="caption"
         muted
-
+        numberOfLines={2}
         style={{ textAlign: locale.textAlignStart }}>
         {label}
       </AppText>
@@ -657,6 +659,7 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-start',
   },
   rowBetween: {
+    flexWrap: 'wrap',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 8,
@@ -668,9 +671,12 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
     alignItems: 'center',
     gap: 5,
-    flexShrink: 0,
+    maxWidth: '100%',
+    flexShrink: 1,
   },
   badgeLabel: {
+    flexShrink: 1,
+    minWidth: 0,
     fontSize: 11.5,
     lineHeight: 15,
   },

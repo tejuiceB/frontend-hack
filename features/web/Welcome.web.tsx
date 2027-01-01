@@ -1,5 +1,5 @@
 import React from 'react';
-import { Link, useRouter } from 'expo-router';
+import { Link } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '@/features';
 import { usePreferencesStore } from '@/store/usePreferencesStore';
@@ -7,7 +7,6 @@ import './welcome.css';
 
 export function Welcome({ login }: { login: boolean }) {
   const { t } = useTranslation('common');
-  const router = useRouter();
   const { signInWithGoogle, isSigningIn, actionError, canRetryBackendSync } = useAuth();
   const language = usePreferencesStore(s => s.appLanguage);
   const setLanguage = usePreferencesStore(s => s.setAppLanguage);
@@ -16,12 +15,8 @@ export function Welcome({ login }: { login: boolean }) {
   const arrow = ar ? '←' : '→';
 
   async function go() {
-    if (login) {
-      await signInWithGoogle();
-    } else {
-      await setLanguage(language, { syncBackend: false });
-      router.replace('/(auth)/login');
-    }
+    await setLanguage(language, { syncBackend: false });
+    await signInWithGoogle();
   }
 
   const highlights = [
@@ -81,9 +76,11 @@ export function Welcome({ login }: { login: boolean }) {
                   aria-describedby={actionError ? 'mw-auth-error mw-auth-legal' : 'mw-auth-legal'}
                   onClick={() => void go()}
                 >
-                  {!isSigningIn && !canRetryBackendSync && <span className="mw-auth__provider" aria-hidden="true">G</span>}
-                  {isSigningIn ? t('auth.signingIn') : canRetryBackendSync ? c('Retry connection', 'إعادة الاتصال') : t('auth.continueWithGoogle')}
+                  {isSigningIn ? t('auth.signingIn') : canRetryBackendSync ? c('Retry connection', 'إعادة الاتصال') : c('Open live demo workspace (no login required)', 'افتح المساحة التجريبية مباشرة (دون تسجيل دخول)')}
                 </button>
+                <Link href="/(parent)/portal" asChild>
+                  <a className="mw-public__text-link">{c('Parent portal', 'بوابة ولي الأمر')}</a>
+                </Link>
                 <span className="mw-public__sr-only" role="status">{isSigningIn ? t('auth.signingIn') : ''}</span>
                 <p className="mw-public__fine" id="mw-auth-legal">{t('auth.legalNotice')}</p>
                 <div className="mw-auth__sample">

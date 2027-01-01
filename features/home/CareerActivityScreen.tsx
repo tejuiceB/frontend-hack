@@ -20,12 +20,12 @@ import {
   activityRepository,
   questions,
   quizScore,
-  scenarios,
   type Action,
   type ActivityRewardKind,
 } from './careerActivities';
 import { RewardsGameZoneView } from './RewardsGameZoneView';
 import { VirtualWorkplaceView } from './VirtualWorkplaceView';
+import { WorkplaceExperienceLabView } from './WorkplaceExperienceLabView';
 
 const repo = activityRepository(AsyncStorage);
 type Mode = 'workplaceLab' | 'careerPlay' | 'rewards' | 'virtualWorkspace';
@@ -62,7 +62,6 @@ function Activity({ mode, owner }: { mode: Mode; owner: string }) {
   const { isRTL } = useAppLocale();
   const l = isRTL ? 1 : 0;
   const c = (en: string, ar: string) => (isRTL ? ar : en);
-  const [labIndex, setLabIndex] = useState(0);
   const qc = useQueryClient();
   const key = ['career-activities-v1', owner];
   const query = useQuery({ queryKey: key, queryFn: () => repo.load(owner) });
@@ -73,13 +72,15 @@ function Activity({ mode, owner }: { mode: Mode; owner: string }) {
     },
   });
   const state = query.data;
-  const q = scenarios[labIndex]!;
   const n = state?.quiz.length ?? 0;
   const question = questions[n];
   const locked = change.isPending;
 
   return (
-    <ScreenContainer scrollable>
+    <ScreenContainer
+      scrollable
+      edges={['top', 'bottom', 'left', 'right']}
+      contentStyle={{ paddingHorizontal: 0, paddingVertical: 0, maxWidth: '100%' }}>
       <AppHeader
         title={t(`mustaqbali.nav.${mode}`)}
         onBack={() =>
@@ -87,7 +88,15 @@ function Activity({ mode, owner }: { mode: Mode; owner: string }) {
         }
         backLabel={c('Back', 'رجوع')}
       />
-      <View style={{ gap: 14, paddingVertical: 18 }}>
+      <View
+        style={{
+          gap: 14,
+          padding: 20,
+          paddingBottom: 32,
+          maxWidth: 720,
+          width: '100%',
+          alignSelf: 'center',
+        }}>
         {query.isPending && <LoadingSkeleton rows={3} />}
         {query.isError && (
           <SecondaryButton
@@ -108,60 +117,11 @@ function Activity({ mode, owner }: { mode: Mode; owner: string }) {
         )}
 
         {state && mode === 'workplaceLab' && (
-          <>
-            <StatusBadge
-              label={c(
-                `Play Energy: ${state.playEnergy} ⚡ (+1⚡ per new scenario)`,
-                `طاقة اللعب: ${state.playEnergy} ⚡ (+1⚡ لكل موقف جديد)`,
-              )}
-              tone="primary"
-              icon="flash-outline"
-            />
-            <AppText muted>
-              {c(
-                'Choose how you would respond, then compare your decision with the feedback.',
-                'اختر كيف ستتصرف ثم قارن قرارك بالملاحظات.',
-              )}
-            </AppText>
-            <AppText>
-              {c('Scenario', 'موقف')} {labIndex + 1}/{scenarios.length}
-            </AppText>
-            <AppText variant="subtitle">{q.prompt[l]}</AppText>
-            {q.choices.map((choice, i) => (
-              <SecondaryButton
-                key={i}
-                disabled={locked}
-                icon={
-                  state.lab[q.id] === i ? 'radio-button-on' : 'radio-button-off'
-                }
-                label={choice[l]}
-                onPress={() =>
-                  change.mutate({ type: 'lab', id: q.id, answer: i })
-                }
-              />
-            ))}
-            {state.lab[q.id] !== undefined && (
-              <AppText accessibilityLiveRegion="polite">
-                {state.lab[q.id] === q.correct
-                  ? c('Good choice. ', 'اختيار موفق. ')
-                  : c('Consider another approach. ', 'فكّر في نهج آخر. ')}
-                {q.explain[l]}
-              </AppText>
-            )}
-            {labIndex > 0 && (
-              <SecondaryButton
-                label={c('Previous scenario', 'الموقف السابق')}
-                onPress={() => setLabIndex(labIndex - 1)}
-              />
-            )}
-            {labIndex < scenarios.length - 1 ? (
-              <PrimaryButton
-                label={c('Next scenario', 'الموقف التالي')}
-                disabled={state.lab[q.id] === undefined || locked}
-                onPress={() => setLabIndex(labIndex + 1)}
-              />
-            ) : null}
-          </>
+          <WorkplaceExperienceLabView
+            state={state}
+            locked={locked}
+            onDispatch={(action) => change.mutate(action)}
+          />
         )}
 
         {state && mode === 'careerPlay' && (

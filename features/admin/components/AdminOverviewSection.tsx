@@ -1,3 +1,4 @@
+import { AdminGrid } from './AdminGrid';
 import { Ionicons } from '@expo/vector-icons';
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -11,6 +12,7 @@ import {
 } from '@/components/ui';
 import type { AdminActivityEvent, AdminOverviewData } from '@/features/admin/adminTypes';
 import { masariColors, masariRadii, masariShadows } from '@/styles/tokens';
+import { metricLabel } from './adminDisplay';
 
 function eventIcon(category: AdminActivityEvent['category']): keyof typeof Ionicons.glyphMap {
   switch (category) {
@@ -54,21 +56,16 @@ export function AdminOverviewSection({
       {/* Hero Summary Banner */}
       <View style={[styles.heroCard, masariShadows.elevated]}>
         <View style={styles.heroTop}>
-          <StatusBadge
-            tone="primary"
-            icon="shield-checkmark-outline"
-            label="Owner Preview"
-          />
+          <StatusBadge label="Owner Console" icon="shield-checkmark-outline" />
           <AppText variant="caption" style={styles.heroMeta}>
-            Avg AI latency: {stats.averageResponseTimeMs} ms
+            Avg AI latency: {metricLabel(stats.averageResponseTimeMs, ' ms')}
           </AppText>
         </View>
         <AppText variant="title" weight="700" style={styles.heroTitle}>
           Platform Health & Activity
         </AppText>
         <AppText variant="bodySmall" style={styles.heroSubtitle}>
-          {stats.activeUsers7d.toLocaleString()} active learners in the past 7 days completing{' '}
-          {stats.lessonsCompleted7d.toLocaleString()} lessons.
+          Past 7 days · Active learners: {metricLabel(stats.activeUsers7d)} · Lessons completed: {metricLabel(stats.lessonsCompleted7d)}
         </AppText>
         <View style={styles.onboardingWrap}>
           <View style={styles.rowBetween}>
@@ -76,69 +73,72 @@ export function AdminOverviewSection({
               Onboarding Completion Rate
             </AppText>
             <AppText variant="caption" weight="700" style={styles.heroTitle}>
-              {stats.onboardingCompletionRate}%
+              {metricLabel(stats.onboardingCompletionRate, '%')}
             </AppText>
           </View>
-          <ProgressBar
-            value={stats.onboardingCompletionRate}
-            height={7}
-            tone="success"
-            accessibilityLabel="Onboarding completion rate"
-          />
+          {stats.onboardingCompletionRate != null && (
+            <ProgressBar
+              value={stats.onboardingCompletionRate}
+              height={7}
+              tone="success"
+              accessibilityLabel="Onboarding completion rate"
+            />
+          )}
         </View>
       </View>
 
       {/* Primary KPI Grid */}
       <View style={styles.section}>
         <SectionHeader title="Key Metrics" />
-        <View style={styles.kpiRow}>
+        <AdminGrid minCell={140} maxColumns={2}>
           <StatCard
             icon="people-outline"
             tone="primary"
-            value={stats.totalRegisteredUsers.toLocaleString()}
+            value={metricLabel(stats.totalRegisteredUsers)}
             label="Registered Users"
           />
           <StatCard
             icon="flash-outline"
             tone="success"
-            value={stats.activeUsers7d.toLocaleString()}
+            value={metricLabel(stats.activeUsers7d)}
             label="Active Users (7d)"
           />
-        </View>
-        <View style={styles.kpiRow}>
+        </AdminGrid>
+        <AdminGrid minCell={140} maxColumns={2}>
           <StatCard
             icon="book-outline"
             tone="violet"
-            value={String(stats.totalCourses)}
+            value={metricLabel(stats.totalCourses)}
             label="Total Courses"
           />
           <StatCard
             icon="layers-outline"
             tone="primary"
-            value={stats.activeEnrollments.toLocaleString()}
+            value={metricLabel(stats.activeEnrollments)}
             label="Active Enrollments"
           />
-        </View>
-        <View style={styles.kpiRow}>
+        </AdminGrid>
+        <AdminGrid minCell={140} maxColumns={2}>
           <StatCard
             icon="sparkles-outline"
             tone="violet"
-            value={stats.aiRequestsToday.toLocaleString()}
+            value={metricLabel(stats.aiRequestsToday)}
             label="AI Requests Today"
           />
           <StatCard
             icon="checkmark-done-outline"
             tone="success"
-            value={stats.lessonsCompleted7d.toLocaleString()}
+            value={metricLabel(stats.lessonsCompleted7d)}
             label="Lessons Done (7d)"
           />
-        </View>
+        </AdminGrid>
       </View>
 
       {/* Recent Platform Activity */}
       <View style={styles.section}>
         <SectionHeader title="Recent Platform Activity" />
         <View style={[styles.feedCard, masariShadows.card]}>
+          {recentActivity.length === 0 && <AppText variant="bodySmall" muted>No recent platform activity.</AppText>}
           {recentActivity.map((item, idx) => (
             <View
               key={item.id}
@@ -152,7 +152,7 @@ export function AdminOverviewSection({
               </View>
               <View style={styles.flexOne}>
                 <View style={styles.rowBetween}>
-                  <AppText variant="bodySmall" weight="700" numberOfLines={1} style={styles.flexOne}>
+                  <AppText variant="bodySmall" weight="700" style={styles.activityTitle}>
                     {item.title}
                   </AppText>
                   <StatusBadge tone={eventTone(item.category)} label={item.timestampLabel} />
@@ -181,6 +181,7 @@ const styles = StyleSheet.create({
   },
   heroTop: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 8,
@@ -201,10 +202,6 @@ const styles = StyleSheet.create({
   section: {
     gap: 10,
   },
-  kpiRow: {
-    flexDirection: 'row',
-    gap: 10,
-  },
   feedCard: {
     backgroundColor: masariColors.surface,
     borderRadius: masariRadii.lg,
@@ -213,6 +210,7 @@ const styles = StyleSheet.create({
     padding: 14,
     gap: 12,
   },
+  activityTitle: { flexBasis: 140, flexGrow: 1, flexShrink: 1 },
   feedRow: {
     flexDirection: 'row',
     alignItems: 'flex-start',
@@ -238,6 +236,7 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   rowBetween: {
+    flexWrap: 'wrap',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',

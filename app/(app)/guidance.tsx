@@ -99,7 +99,7 @@ function CareerAssistantConversationScreen(): React.JSX.Element {
   const handlePickPrompt = (content: string) => { void chat.send(content); };
   if (chat.panel === 'voice' && chat.thread) {
     const id = chat.thread.id;
-    return <SafeAreaView style={styles.safeArea}><GuidanceVoice threadId={id} language={locale.language}
+    return <SafeAreaView edges={['top', 'bottom', 'left', 'right']} style={styles.safeArea}><GuidanceVoice threadId={id} language={locale.language}
       onExit={(typeMessage = false) => { setFocusOnReturn(typeMessage); chat.setPanel('chat'); void chat.open(id); }} /></SafeAreaView>;
   }
 
@@ -187,7 +187,17 @@ function CareerAssistantConversationScreen(): React.JSX.Element {
           ) : (
             assistantTurns.map((turn) => {
               const isUser = turn.role === 'user';
-              const urls = isUser ? [] : [...new Set(turn.content.match(/https?:\/\/[^\s<>\])]+/gi) ?? [])];
+              const parsedLines = isUser ? [] : replyLines(turn.content);
+              const inlineLinks = isUser
+                ? []
+                : Array.from(
+                    new Map(
+                      parsedLines
+                        .flatMap((ln) => ln.links)
+                        .map((lnk) => [lnk.url, lnk]),
+                    ).values(),
+                  ).slice(0, 4);
+
               return (
                 <View
                   key={turn.id}
@@ -213,64 +223,65 @@ function CareerAssistantConversationScreen(): React.JSX.Element {
                         styles.assistantLabelRow,
                         { flexDirection: rowDir },
                       ]}>
-                      <Ionicons
-                        name="sparkles"
-                        size={12}
-                        color={masariColors.primary}
-                      />
+                      <View style={styles.liveDot} />
                       <AppText
                         variant="caption"
                         weight="700"
                         style={styles.assistantLabelText}>
-                        {t('home.aiGuideBadge')}
+                        {locale.isRTL ? 'مستشارك المهني · مباشر' : 'Career Mentor · Live'}
                       </AppText>
                     </View>
                   ) : null}
 
-                  {isUser ? <AppText selectable variant="bodySmall" style={styles.userText}>{turn.content}</AppText> :
-                    replyLines(turn.content).map((line, index) => <AppText key={index} selectable
-                      accessibilityRole={line.heading ? 'header' : undefined} weight={line.heading ? '700' : '400'}
-                      variant={line.heading ? 'subtitle' : 'bodySmall'} style={[styles.assistantText, {
-                        textAlign: line.rtl ? 'right' : 'left', writingDirection: line.rtl ? 'rtl' : 'ltr',
-                      }]}>{line.bullet ? '•  ' : ''}{line.body}</AppText>)}
-
-                  {urls.length > 0 ? (
-                    <View style={styles.sourcesSection}>
+                  {isUser ? (
+                    <AppText selectable variant="bodySmall" style={styles.userText}>
+                      {turn.content}
+                    </AppText>
+                  ) : (
+                    parsedLines.map((line, index) => (
                       <AppText
-                        variant="caption"
-                        weight="700"
+                        key={index}
+                        selectable
+                        accessibilityRole={line.heading ? 'header' : undefined}
+                        weight={line.heading ? '700' : '400'}
+                        variant={line.heading ? 'subtitle' : 'bodySmall'}
                         style={[
-                          styles.sourcesHeading,
-                          { textAlign: locale.textAlignStart },
+                          styles.assistantText,
+                          line.heading && styles.assistantHeading,
+                          {
+                            textAlign: line.rtl ? 'right' : 'left',
+                            writingDirection: line.rtl ? 'rtl' : 'ltr',
+                          },
                         ]}>
-                        {t('home.aiSourcesLabel')}
+                        {line.bullet ? '•  ' : ''}
+                        {line.body}
                       </AppText>
-                      <View style={styles.sourcesWrap}>
-                        {urls.slice(0, 4).map(url => ({ url, title: url })).map((src, sIdx) => (
-                          <TouchTarget
-                            key={`${src.url}-${sIdx}`}
-                            accessibilityRole="link"
-                            accessibilityLabel={src.title}
-                            onPress={() => void Linking.openURL(src.url)}
-                            style={[
-                              styles.sourceChip,
-                              { flexDirection: rowDir },
-                            ]}>
-                            <Ionicons
-                              name="link-outline"
-                              size={12}
-                              color={masariColors.primary}
-                            />
-                            <AppText
-                              variant="caption"
-                              weight="600"
-                              numberOfLines={1}
-                              style={styles.sourceChipText}>
-                              {src.title}
-                            </AppText>
-                          </TouchTarget>
-                        ))}
-                      </View>
+                    ))
+                  )}
+
+                  {inlineLinks.length > 0 ? (
+                    <View style={[styles.inlineLinksRow, { flexDirection: rowDir }]}>
+                      {inlineLinks.map((lnk) => (
+                        <TouchTarget
+                          key={lnk.url}
+                          accessibilityRole="link"
+                          accessibilityLabel={lnk.label}
+                          onPress={() => void Linking.openURL(lnk.url)}
+                          style={[styles.sourceChip, { flexDirection: rowDir }]}>
+                          <Ionicons
+                            name="open-outline"
+                            size={13}
+                            color={masariColors.primary}
+                          />
+                          <AppText
+                            variant="caption"
+                            weight="600"
+                            numberOfLines={1}
+                            style={styles.sourceChipText}>
+                            {lnk.label}
+                          </AppText>
+                        </TouchTarget>
+                      ))}
                     </View>
                   ) : null}
                 </View>
@@ -453,7 +464,13 @@ const styles = StyleSheet.create({
   },
   assistantLabelRow: {
     alignItems: 'center',
-    gap: 5,
+    gap: 6,
+  },
+  liveDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+    backgroundColor: masariColors.success,
   },
   assistantLabelText: {
     color: masariColors.primary,
@@ -467,32 +484,26 @@ const styles = StyleSheet.create({
     color: masariColors.textPrimary,
     lineHeight: 21,
   },
-  sourcesSection: {
+  assistantHeading: {
     marginTop: 4,
-    paddingTop: 8,
-    borderTopWidth: 1,
-    borderTopColor: masariColors.border,
+  },
+  inlineLinksRow: {
+    flexWrap: 'wrap',
     gap: 6,
-  },
-  sourcesHeading: {
-    color: masariColors.textSecondary,
-    fontSize: 11,
-  },
-  sourcesWrap: {
-    gap: 5,
+    marginTop: 4,
   },
   sourceChip: {
     alignItems: 'center',
     gap: 5,
-    paddingHorizontal: 9,
-    paddingVertical: 5,
-    borderRadius: masariRadii.sm,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: masariRadii.pill,
     backgroundColor: masariColors.softSage,
   },
   sourceChipText: {
-    flex: 1,
     color: masariColors.primary,
     fontSize: 11.5,
+    maxWidth: 250,
   },
   thinkingCard: {
     alignItems: 'center',
