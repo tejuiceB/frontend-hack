@@ -1,9 +1,11 @@
 import React from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { AppText } from '@/components/ui';
 import type { AdminChartPoint } from '@/features/admin/adminTypes';
 import { masariColors, masariRadii, masariShadows } from '@/styles/tokens';
+
+import { metricLabel, unavailable } from './adminDisplay';
 
 export interface AdminBarChartProps {
   readonly title: string;
@@ -22,10 +24,13 @@ export function AdminBarChart({
   barColor = masariColors.primary,
   valueSuffix = '',
 }: AdminBarChartProps): React.JSX.Element {
-  const maxVal = Math.max(1, ...data.map((item) => item.value));
+  const { fontScale } = useWindowDimensions();
+  const [width, setWidth] = React.useState(0);
+  const vertical = orientation === 'vertical' && width - 34 >= data.length * (32 * fontScale + 6);
+  const maxVal = valueSuffix === '%' ? 100 : data.reduce((max, point) => Math.max(max, point.value ?? 0), 0);
 
   return (
-    <View style={[styles.card, masariShadows.card]}>
+    <View onLayout={e => setWidth(e.nativeEvent.layout.width)} style={[styles.card, masariShadows.card]}>
       <View style={styles.header}>
         <AppText variant="subtitle" weight="700">
           {title}
@@ -37,30 +42,32 @@ export function AdminBarChart({
         ) : null}
       </View>
 
-      {orientation === 'vertical' ? (
+      {data.length === 0 ? (
+        <AppText variant="bodySmall" muted>No chart data available.</AppText>
+      ) : vertical ? (
         <View style={styles.verticalChart}>
           {data.map((point) => {
-            const heightPct = Math.max(8, Math.round((point.value / maxVal) * 100));
             return (
               <View key={point.label} style={styles.verticalCol}>
                 <AppText variant="caption" weight="600" style={styles.valueText}>
-                  {`${point.value}${valueSuffix}`}
+                  {metricLabel(point.value, valueSuffix)}
                 </AppText>
-                <View style={styles.verticalTrack}>
-                  <View
-                    style={[
-                      styles.verticalBar,
-                      {
-                        height: `${heightPct}%`,
-                        backgroundColor: barColor,
-                      },
-                    ]}
-                  />
-                </View>
+                {point.value != null && (
+                  <View style={styles.verticalTrack}>
+                    <View
+                      style={[
+                        styles.verticalBar,
+                        {
+                          height: `${maxVal > 0 ? (point.value / maxVal) * 100 : 0}%`,
+                          backgroundColor: barColor,
+                        },
+                      ]}
+                    />
+                  </View>
+                )}
                 <AppText
                   variant="caption"
                   muted
-                  numberOfLines={1}
                   style={styles.axisLabel}>
                   {point.label}
                 </AppText>
@@ -71,28 +78,29 @@ export function AdminBarChart({
       ) : (
         <View style={styles.horizontalList}>
           {data.map((point) => {
-            const widthPct = Math.max(6, Math.round((point.value / maxVal) * 100));
             return (
               <View key={point.label} style={styles.horizontalRow}>
                 <View style={styles.horizontalTop}>
-                  <AppText variant="bodySmall" weight="600" numberOfLines={1}>
+                  <AppText variant="bodySmall" weight="600">
                     {point.label}
                   </AppText>
                   <AppText variant="caption" weight="700" style={{ color: barColor }}>
-                    {point.secondaryLabel ?? `${point.value}${valueSuffix}`}
+                    {point.value == null ? unavailable : point.secondaryLabel ?? metricLabel(point.value, valueSuffix)}
                   </AppText>
                 </View>
-                <View style={styles.horizontalTrack}>
-                  <View
-                    style={[
-                      styles.horizontalBar,
-                      {
-                        width: `${widthPct}%`,
-                        backgroundColor: barColor,
-                      },
-                    ]}
-                  />
-                </View>
+                {point.value != null && (
+                  <View style={styles.horizontalTrack}>
+                    <View
+                      style={[
+                        styles.horizontalBar,
+                        {
+                          width: `${maxVal > 0 ? (point.value / maxVal) * 100 : 0}%`,
+                          backgroundColor: barColor,
+                        },
+                      ]}
+                    />
+                  </View>
+                )}
               </View>
             );
           })}
@@ -153,6 +161,7 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   horizontalTop: {
+    flexWrap: 'wrap',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',

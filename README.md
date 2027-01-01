@@ -6,7 +6,9 @@ Native Android and iOS mobile application for **TawteenPro** (Career Compass UAE
 
 ### Android owner console
 
-On Android, an authenticated Google account with the server-granted admin role opens the read-only owner console instead of student onboarding or home. The backend verifies access on each dashboard request. Overview, Users, Courses, Analytics, and AI Agents use stored account, onboarding, study journey, and AI Coach exchange records; the list views are paginated. Tap a user for account setup, sign-in, course progress, and AI Coach usage totals. AI Agents reports saved coaching exchanges, current plan-generation failures, and interview activity. Private messages, files, recordings, and provider-health estimates are not shown. Sign out from the console to switch accounts.
+On Android, an authenticated Google account with the server-granted admin role opens the read-only owner console. Overview, Users, Courses, Analytics, and AI Agents load live database-backed records from `/api/v1/admin/dashboard`; user details use `/api/v1/admin/users/{id}`. User and course lists are paginated, with search and filters on the displayed page. Select a user to open an account detail sheet. Charts switch to labeled horizontal bars when the screen or system text size makes vertical bars too narrow. The console uses the configured API and signed-in owner's token, never preview records. A measured zero remains zero, unavailable data is identified, and failed requests offer Retry. Private messages, email addresses, recordings, and provider credentials are not returned. Sign out to switch accounts.
+
+Activity figures reflect saved records, not a live provider health check. An interrupted interview does not necessarily mean a service failed; a course is a personal study journey, not a shared enrollment catalog. Verify all five tabs with an authorized account, including empty data, pagination, user details, and a failed refresh. The previous dashboard API remains available for older app versions.
 
 ### First visit and personalised workspace
 
