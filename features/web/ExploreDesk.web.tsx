@@ -228,11 +228,21 @@ function OwnedExploreDesk({ uid }: { uid: string }): React.JSX.Element {
           <div><h2>{t('home.opportunitiesTitle')}</h2><p>{t('home.exploreSubtitle')}</p></div>
           <span className="explore-count" role="status" aria-live="polite">{copy(`${number(results.length)} results`, `${number(results.length)} نتيجة`)}</span>
         </header>
+        <div className="explore-legend-grid" aria-label={copy('Listing verification guide', 'دليل توثيق الفرص')}>
+          <div className="explore-legend-card explore-legend-verified">
+            <span className="explore-verified">✓ {t('home.verifiedLabel')}</span>
+            <p>{copy('Official UAE private-sector or employer careers portal. Opens the employer’s own site.', 'بوابة توظيف رسمية لجهة عمل في الإمارات. تفتح موقع الجهة نفسها.')}</p>
+          </div>
+          <div className="explore-legend-card explore-legend-sample">
+            <span className="explore-sample">{copy('Sample data', 'بيانات تجريبية')}</span>
+            <p>{copy('Illustrative teen internship shown for guided practice. Clearly separated from live external portals.', 'تدريب توضيحي للناشئة للتمرين الموجّه. مفصول بوضوح عن بوابات التوظيف الحقيقية.')}</p>
+          </div>
+        </div>
         {workspace.bookmarkError && !selected && errorNotice(workspace.bookmarkError, workspace.clearBookmarkError)}
         {dismissError && !selected && errorNotice(dismissError, () => setDismissError(null))}
         {feedError && <div className="explore-error" role="alert"><div><h3>{t('home.opportunitiesErrorTitle')}</h3><p>{feedError}</p></div><button className="explore-button" type="button" disabled={workspace.refreshingDashboard} onClick={refresh}>{t('home.refreshAction')}</button></div>}
         {loading && source.length === 0 ? <div className="explore-empty" role="status">{copy('Loading opportunities…', 'جارٍ تحميل الفرص…')}</div> : results.length ? <ul className="explore-result-list">
-          {results.map((item) => <li className="explore-result" key={item.id}>
+          {results.map((item) => <li className="explore-result" data-sample={isSampleOpportunity(item) ? 'true' : undefined} key={item.id}>
             <div className="explore-result-main">
               <div className="explore-meta"><span>{'nafis' in item && item.nafis ? 'Nafis · ' : ''}{formatOpportunityCategoryLabel(item, locale.isRTL)}</span>{isSampleOpportunity(item) && <span className="explore-sample">{item.sample_label || copy('Sample data', 'بيانات تجريبية')}</span>}{isOpportunityVerified(item) && !isSampleOpportunity(item) && <span className="explore-verified">{t(currentFilter === 'specialist' && !applicationLinkFor(item) ? 'home.officialInfoLabel' : 'home.verifiedLabel')}</span>}</div>
               <h3><button type="button" className="explore-title-button" onClick={() => { setDismissError(null); setSelection({ item, specialist: currentFilter === 'specialist' }); }}>{item.title}</button></h3>

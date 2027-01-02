@@ -12,9 +12,14 @@ import {
   exploreKind,
   formatOpportunityCategoryLabel,
 } from '@/features/home/opportunityFeed';
-import { isScholarshipOpportunity } from '@/services/homepageApi';
+import {
+  isOpportunityVerified,
+  isSampleOpportunity,
+  isScholarshipOpportunity,
+} from '@/services/homepageApi';
 import { overviewRoute } from '@/features/learning/lessonNavigation';
 
+import { CompassRings } from './CompassRings.web';
 import { useNavigatorMatches } from './useNavigatorMatches.web';
 import { mergeMatches } from './navigatorMatches';
 
@@ -49,13 +54,30 @@ export function HomeDesk() {
   const count = current?.course_progress;
   const progress = count?.total_lessons ? Math.round(count.completed_lessons / count.total_lessons * 100) : 0;
   return <div className="atlas-dashboard">
-    <section className="atlas-welcome"><div><p>{c('Your next chapter', 'فصلك القادم')}</p><h2>{c('Good to see you', 'سعداء بعودتك')}{profile?.full_name ? `, ${profile.full_name.split(/\s+/)[0]}` : ''}.</h2><p>{goal ? c(`Let’s make room for your future in ${goal}.`, `لنخطّط لمستقبلك في ${goal}.`) : c('Discover what fits you. Build the skills to get there.', 'اكتشف ما يناسبك. وطوّر المهارات للوصول إليه.')}</p><div className="atlas-inline-actions"><Link href="/(app)/roadmap" asChild><a className="desk-action solid">{c('Open my roadmap', 'افتح خارطة مساري')}</a></Link><Link href="/(app)/guidance" asChild><a className="desk-action">{c('Talk to my advisor', 'تحدّث مع مستشاري')}</a></Link></div></div><figure className="atlas-welcome-art"><img src="/masari-horizon.svg" width={920} height={700} alt={c('A dhow sailing toward the UAE skyline', 'مركب شراعي يتجه نحو أفق الإمارات')} /><figcaption>{c('Your future, on the horizon.', 'مستقبلك يلوح في الأفق.')}</figcaption></figure></section>
+    <section className="atlas-hero-exec">
+      <CompassRings className="atlas-hero-rings" />
+      <div style={{ position: 'relative', zIndex: 1 }}>
+        <p className="atlas-hero-kicker"><i aria-hidden="true" />{c('Executive overview', 'نظرة عامة')}</p>
+        <h2>{c('Welcome back', 'مرحباً بعودتك')}{profile?.full_name ? `, ${profile.full_name.split(/\s+/)[0]}` : ''}.</h2>
+        <p className="atlas-hero-lead">{goal ? c(`Here is where your career plan in ${goal} stands today, and the UAE private-sector employers that fit you best.`, `هنا ترين أين وصلت خطتك المهنية في ${goal} اليوم، وأنسب جهات العمل في القطاع الخاص الإماراتي لكِ.`) : c('Discover UAE private-sector career tracks that fit you, and build the verified skills to get there.', 'اكتشفي مسارات القطاع الخاص الإماراتي التي تناسبك، وطوّري المهارات الموثّقة للوصول إليها.')}</p>
+        <div className="atlas-hero-ctas">
+          <Link href={{ pathname: '/(app)', params: { tab: 'explore' } }} asChild><a className="atlas-cta-gold">{c('Explore private-sector jobs', 'استكشف وظائف القطاع الخاص')}<Ionicons name={ar ? 'arrow-back' : 'arrow-forward'} size={16} color="currentColor" aria-hidden /></a></Link>
+          <Link href="/(app)/guidance" asChild><a className="atlas-cta-ghost">{c('Talk to career advisor', 'تحدّث مع المستشار المهني')}</a></Link>
+          <Link href={'/team' as any} asChild><a className="atlas-cta-ghost">{c('Meet the team', 'تعرّف على الفريق')}</a></Link>
+        </div>
+      </div>
+      <div className="atlas-hero-next">
+        <small><Ionicons name="sparkles-outline" size={14} color="#EAD2A4" aria-hidden />{c('Recommended next step', 'الخطوة المقترحة التالية')}</small>
+        <strong>{current ? current.career_goal : c('Explore verified UAE private-sector roles', 'استكشف وظائف القطاع الخاص الموثّقة')}</strong>
+        <span>{current ? c(`${count?.completed_lessons ?? 0} of ${count?.total_lessons ?? 0} lessons completed`, `${count?.completed_lessons ?? 0} من ${count?.total_lessons ?? 0} دروس مكتملة`) : c('6 priority MoHRE & Nafis sectors ready to browse', '6 قطاعات ذات أولوية جاهزة للتصفّح')}</span>
+      </div>
+    </section>
     <div className="atlas-dashboard-grid"><div className="atlas-main-column">
       <section className="atlas-learning-next"><div className="atlas-section-heading"><h2>{c('Keep your momentum', 'واصل تقدّمك')}</h2><Link href={{ pathname: '/(app)', params: { tab: 'learning' } }} asChild><a>{c('My learning', 'تعلّمي')}</a></Link></div>
         {journeys.isPending ? <p role="status">{c('Loading your learning plan…', 'جارٍ تحميل خطتك…')}</p> : journeys.isError ? <div role="alert"><p>{c('Your learning plan could not be loaded.', 'تعذّر تحميل خطتك.')}</p><button className="desk-action" onClick={() => void journeys.refetch()}>{c('Try again', 'حاول مجددًا')}</button></div> : current ? <div className="atlas-course-next"><span className="atlas-course-icon"><Ionicons name="book-outline" size={32} aria-hidden color="currentColor" /></span><div><h3>{current.career_goal}</h3><p>{c(`${count?.completed_lessons ?? 0} of ${count?.total_lessons ?? 0} lessons completed`, `${count?.completed_lessons ?? 0} من ${count?.total_lessons ?? 0} دروس مكتملة`)}</p><progress max={100} value={progress} aria-label={c('Course progress', 'تقدّم الدورة')} /></div><Link href={overviewRoute(current.journey_id)} asChild><a className="desk-action solid">{c('Continue learning', 'تابع التعلّم')}</a></Link></div> : <div className="atlas-empty"><h3>{c('A little learning, every week.', 'قليل من التعلّم، كل أسبوع.')}</h3><p>{c('Build a plan around a skill you want to develop.', 'أنشئ خطة حول مهارة ترغب في تطويرها.')}</p><Link href="/(app)/learning-journey" asChild><a className="desk-action">{c('Create my first plan', 'أنشئ خطتي الأولى')}</a></Link></div>}
       </section>
-      <section className="atlas-opportunities"><div className="atlas-section-heading"><h2>{c('Opportunities for you', 'فرص تناسبك')}</h2><Link href={{ pathname: '/(app)', params: { tab: 'explore' } }} asChild><a>{c('Explore all', 'استكشف الكل')}</a></Link></div>
-        {(state.loadingRecommendations || navigator.query.isFetching) && !opportunities.length ? <p role="status">{c('Finding your matches…', 'جارٍ تحميل الفرص…')}</p> : !opportunities.length && (state.recError || navigator.query.error) ? <div role="alert"><p>{state.recError || navigator.query.error?.message}</p><button className="desk-action" onClick={refresh}>{c('Try again', 'حاول مجددًا')}</button></div> : !opportunities.length ? <p className="atlas-empty">{c('Your personalised matches will appear here. Explore opportunities to find your next move.', 'ستظهر الفرص المخصّصة هنا. استكشف الفرص لتحديد خطوتك القادمة.')}</p> : opportunities.map(item => <Link key={item.id} href={{ pathname: '/(app)', params: { tab: 'explore' } }} asChild><a className="atlas-opportunity-row"><span className="atlas-company-mark" aria-hidden="true">{(item.organization || item.provider || 'M').slice(0, 1)}</span><div><h3>{item.title}</h3><p>{item.organization || item.provider || item.employer} <span>{item.location || item.emirate || 'UAE'}</span></p></div><span className="desk-badge">{formatOpportunityCategoryLabel(item, ar)}</span></a></Link>)}
+      <section className="atlas-opportunities"><div className="atlas-section-heading"><h2>{c('Top private-sector & verified matches', 'أفضل فرص القطاع الخاص الموثّقة')}</h2><Link href={{ pathname: '/(app)', params: { tab: 'explore' } }} asChild><a>{c('Explore all', 'استكشف الكل')}</a></Link></div>
+        {(state.loadingRecommendations || navigator.query.isFetching) && !opportunities.length ? <p role="status">{c('Finding your matches…', 'جارٍ تحميل الفرص…')}</p> : !opportunities.length && (state.recError || navigator.query.error) ? <div role="alert"><p>{state.recError || navigator.query.error?.message}</p><button className="desk-action" onClick={refresh}>{c('Try again', 'حاول مجددًا')}</button></div> : !opportunities.length ? <p className="atlas-empty">{c('Your personalised matches will appear here. Explore opportunities to find your next move.', 'ستظهر الفرص المخصّصة هنا. استكشف الفرص لتحديد خطوتك القادمة.')}</p> : opportunities.map(item => <Link key={item.id} href={{ pathname: '/(app)', params: { tab: 'explore' } }} asChild><a className="atlas-opportunity-row"><span className="atlas-company-mark" aria-hidden="true">{(item.organization || item.provider || 'M').slice(0, 2).toUpperCase()}</span><div><h3>{item.title}</h3><p>{item.organization || item.provider || item.employer} <span>{item.location || item.emirate || 'UAE'}</span></p></div>{isSampleOpportunity(item) ? <span className="atlas-pill-sample">{c('Sample data', 'بيانات تجريبية')}</span> : isOpportunityVerified(item) ? <span className="atlas-pill-verified">✓ {c('Verified', 'موثّق')}</span> : null}<span className="desk-badge">{formatOpportunityCategoryLabel(item, ar)}</span></a></Link>)}
       </section>
       <section className="atlas-practice"><img className="atlas-practice-mascot" src="/masari-companion.png" width={112} height={112} alt="" loading="lazy" /><div><h2>{c('Be ready for the conversation.', 'استعد للمحادثة القادمة.')}</h2><p>{c('Practise an interview or work through a real workplace scenario.', 'تدرّب على مقابلة أو تعامل مع موقف من بيئة العمل.')}</p></div><div className="atlas-inline-actions"><Link href="/(app)/interviews" asChild><a className="desk-action">{c('Interview studio', 'استوديو المقابلات')}</a></Link><Link href="/(app)/workplace-lab" asChild><a className="desk-action">{c('Workplace lab', 'مختبر بيئة العمل')}</a></Link></div></section>
     </div><aside className="atlas-context-column" aria-label={c('Your workspace activity', 'نشاط مساحتك')}>
