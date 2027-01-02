@@ -12,7 +12,6 @@ import { useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import {
   AppText,
-  SecondaryButton,
   EmptyState,
   ErrorState,
   FeatureCard,
@@ -121,12 +120,6 @@ export function LearningTabExperience(): React.JSX.Element {
         <AppText muted>{locale.isRTL ? 'بناءً على تعليمك واختياراتك. راجع الخطة قبل إنشاء الدورة.' : 'Based on your education and choices. Review a plan before creating the course.'}</AppText>
         {plans.map(plan => <FeatureCard key={plan.key} icon="school-outline" tone="primary" title={plan.goal} description={plan.steps.join(' · ')} actionLabel={locale.isRTL ? 'راجع الخطة' : 'Review plan'} onPress={()=>router.push({pathname:'/(app)/learning-journey',params:{goal:plan.goal,outline:plan.steps.join('; ')}})} />)}
       </View>}
-      <View style={styles.section}>
-        <SectionHeader title={locale.isRTL ? 'أدوات التعلم' : 'Learning tools'} />
-        <SecondaryButton icon="map-outline" label={locale.isRTL ? 'مسارات التعلم' : 'Learning paths'} onPress={() => router.push('/(app)/learning-path')} />
-        <SecondaryButton icon="book-outline" label={locale.isRTL ? 'درس مجاني' : 'Free lesson'} onPress={() => router.push('/(app)/free-lesson')} />
-        <SecondaryButton icon="videocam-outline" label={locale.isRTL ? 'استوديو المحاضرات' : 'Lecture Studio'} onPress={() => router.push('/(app)/lecture-studio')} />
-      </View>
       {query.isPending ? (
         <LoadingSkeleton rows={3} />
       ) : query.isError ? (
