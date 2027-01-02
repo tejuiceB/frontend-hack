@@ -986,6 +986,7 @@
       "skillsPassport": "Skills Passport",
       "progress": "My Progress",
       "profile": "Profile",
+      "team": "Meet the team",
       "settings": "Settings & Language"
     },
     "header": {
@@ -1173,7 +1174,7 @@
     "activitiesTitle": "Agent Activity",
     "stepsTitle": "Step-by-Step Progress",
     "emptyTitle": "No agent activity yet",
-    "emptyBody": "Use AI Career Coach, Skill Tasks, Application Approval Lock, or Mariam's Demo to record live agent execution steps here.",
+    "emptyBody": "Use AI Career Coach, Skill Tasks, or Application Approval Lock to record live agent execution steps here.",
     "errorTitle": "Unable to load agent activity",
     "errorBody": "Could not load agent activity right now. Please try again.",
     "fields": {

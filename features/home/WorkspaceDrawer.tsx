@@ -79,6 +79,7 @@ export const MUSTAQBALI_NAV_GROUPS: readonly DrawerNavGroup[] = [
     groupKey: 'mustaqbali.groups.account',
     items: [
       { key: 'profile', labelKey: 'mustaqbali.nav.profile', icon: 'person-outline', tab: 'profile' },
+      { key: 'team', labelKey: 'mustaqbali.nav.team', icon: 'people-outline', route: '/team' },
       { key: 'settings', labelKey: 'mustaqbali.nav.settings', icon: 'settings-outline', route: '/(app)/settings' },
     ],
   },

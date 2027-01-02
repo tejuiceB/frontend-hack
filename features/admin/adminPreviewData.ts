@@ -81,8 +81,8 @@ export const ADMIN_PREVIEW_DATA: AdminDashboardPreviewBundle = {
     },
     {
       id: 'usr-103',
-      fullName: 'Mariam Al Zaabi',
-      email: 'mariam.zaabi@example.ae',
+      fullName: 'Meera Al Zaabi',
+      email: 'meera.zaabi@example.ae',
       emirate: 'Sharjah',
       educationLevel: 'Undergraduate (Junior)',
       targetCareer: 'Cybersecurity Specialist',

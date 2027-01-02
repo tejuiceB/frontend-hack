@@ -5,9 +5,21 @@ import { useAuth } from '@/features';
 import { forEducation } from '@/features/home/educationFit';
 import { useNavigatorMatches } from './useNavigatorMatches.web';
 import { mergeMatches } from './navigatorMatches';
-import { applicationLinkFor, exploreKind, diverseExplore, extraExploreFilters } from '@/features/home/opportunityFeed';
+import {
+  applicationLinkFor,
+  deduplicateOpportunities,
+  diverseExplore,
+  exploreKind,
+  extraExploreFilters,
+  formatOpportunityCategoryLabel,
+} from '@/features/home/opportunityFeed';
 import { useAppLocale } from '@/hooks/useAppLocale';
-import { isOpportunityVerified, type VerifiedOpportunityItem } from '@/services/homepageApi';
+import {
+  isOpportunityVerified,
+  isSampleOpportunity,
+  isScholarshipOpportunity,
+  type VerifiedOpportunityItem,
+} from '@/services/homepageApi';
 import { useStudentWorkspaceStore } from '@/store/useStudentWorkspaceStore';
 
 import './explore.css';
@@ -43,11 +55,29 @@ function OwnedExploreDesk({ uid }: { uid: string }): React.JSX.Element {
   const researchId = useId();
   const active = workspace.activeTab === 'explore';
   const level = workspace.profile?.education_level;
-  const recommendations = useMemo(() => forEducation(workspace.recommendedOpportunities, level), [workspace.recommendedOpportunities, level]);
-  const researchItems = useMemo(() => forEducation(workspace.research.items, level), [workspace.research.items, level]);
+  const recommendations = useMemo(
+    () =>
+      forEducation(workspace.recommendedOpportunities, level).filter(
+        (item) => !isScholarshipOpportunity(item),
+      ),
+    [workspace.recommendedOpportunities, level],
+  );
+  const researchItems = useMemo(
+    () =>
+      forEducation(workspace.research.items, level).filter(
+        (item) => !isScholarshipOpportunity(item),
+      ),
+    [workspace.research.items, level],
+  );
   const navigator = useNavigatorMatches(uid, workspace.profile);
-  const nafis = navigator.items.filter(item=>item.nafis);
-  const combined = mergeMatches(recommendations, researchItems, navigator.items);
+  const navClean = useMemo(
+    () => navigator.items.filter((item) => !isScholarshipOpportunity(item)),
+    [navigator.items],
+  );
+  const nafis = navClean.filter((item) => item.nafis);
+  const combined = deduplicateOpportunities(
+    mergeMatches(recommendations, researchItems, navClean),
+  );
   const researchAvailable = researchItems.length > 0;
   const currentFilter = workspace.exploreSavedOnly ? 'saved' : filter === 'saved' || (filter === 'specialist' && !researchAvailable) ? 'all' : filter;
   const selected = active && selection && (!selection.specialist || researchItems.includes(selection.item)) ? selection.item : null;
@@ -58,10 +88,27 @@ function OwnedExploreDesk({ uid }: { uid: string }): React.JSX.Element {
     workspace.setExploreSavedOnly(next === 'saved');
     if (next === 'specialist') setQuery('');
   };
-  const source = currentFilter === 'saved' ? workspace.savedOpportunities.map((record) => record.opportunity) : currentFilter === 'specialist' ? researchItems : currentFilter === 'nafis' ? nafis : currentFilter === 'all' ? diverseExplore(combined) : combined;
+  const source = currentFilter === 'saved'
+    ? deduplicateOpportunities(
+        workspace.savedOpportunities
+          .map((record) => record.opportunity)
+          .filter((item) => !isScholarshipOpportunity(item)),
+      )
+    : currentFilter === 'specialist'
+      ? deduplicateOpportunities(researchItems)
+      : currentFilter === 'nafis'
+        ? deduplicateOpportunities(nafis)
+        : currentFilter === 'all'
+          ? diverseExplore(combined)
+          : combined;
   const results = source.filter((item) => {
     if (!['all', 'saved', 'specialist', 'nafis'].includes(currentFilter)) {
-      if (exploreKind(item) !== currentFilter) return false;
+      const kind = exploreKind(item);
+      if (currentFilter === 'job') {
+        if (kind !== 'job' && kind !== 'graduate') return false;
+      } else if (kind !== currentFilter) {
+        return false;
+      }
     }
     const search = query.trim().toLowerCase();
     return !search || [item.title, item.organization, item.employer, item.provider, item.location, item.emirate, item.category, item.summary, item.description].filter(Boolean).join(' ').toLowerCase().includes(search);
@@ -114,14 +161,13 @@ function OwnedExploreDesk({ uid }: { uid: string }): React.JSX.Element {
   };
   const filters: { key: Filter; label: string }[] = [
     { key: 'all', label: t('home.filterAll') },
+    { key: 'job', label: t('home.filterJob') },
+    { key: 'internship', label: t('home.filterInternship') },
+    { key: 'graduate', label: t('home.filterGraduate') },
     { key: 'saved', label: `${t('home.filterSaved')} (${number(workspace.savedOpportunities.length)})` },
     ...(researchAvailable ? [{ key: 'specialist' as const, label: t('home.specialistMatches', { count: researchItems.length }) }] : []),
     ...extraExploreFilters.map(([key,en,ar])=>({key,label:copy(en,ar)})),
     { key: 'competition', label: t('home.competitionFilter') },
-    { key: 'internship', label: t('home.filterInternship') },
-    { key: 'scholarship', label: t('home.filterScholarship') },
-    { key: 'graduate', label: t('home.filterGraduate') },
-    { key: 'job', label: t('home.filterJob') },
   ];
   const provider = (item: VerifiedOpportunityItem) => item.organization || item.employer || item.provider || copy('UAE partner', 'جهة شريكة في الإمارات');
   const location = (item: VerifiedOpportunityItem) => item.location || item.emirate || copy('UAE', 'الإمارات العربية المتحدة');
@@ -188,7 +234,7 @@ function OwnedExploreDesk({ uid }: { uid: string }): React.JSX.Element {
         {loading && source.length === 0 ? <div className="explore-empty" role="status">{copy('Loading opportunities…', 'جارٍ تحميل الفرص…')}</div> : results.length ? <ul className="explore-result-list">
           {results.map((item) => <li className="explore-result" key={item.id}>
             <div className="explore-result-main">
-              <div className="explore-meta"><span>{'nafis' in item && item.nafis ? 'Nafis · ' : ''}{item.category || item.record_type || copy('Opportunity', 'فرصة')}</span>{item.sample && <span className="explore-verified">{item.sample_label || copy('Sample data', 'بيانات تجريبية')}</span>}{isOpportunityVerified(item) && !item.sample && <span className="explore-verified">{t(currentFilter === 'specialist' && !applicationLinkFor(item) ? 'home.officialInfoLabel' : 'home.verifiedLabel')}</span>}</div>
+              <div className="explore-meta"><span>{'nafis' in item && item.nafis ? 'Nafis · ' : ''}{formatOpportunityCategoryLabel(item, locale.isRTL)}</span>{isSampleOpportunity(item) && <span className="explore-sample">{item.sample_label || copy('Sample data', 'بيانات تجريبية')}</span>}{isOpportunityVerified(item) && !isSampleOpportunity(item) && <span className="explore-verified">{t(currentFilter === 'specialist' && !applicationLinkFor(item) ? 'home.officialInfoLabel' : 'home.verifiedLabel')}</span>}</div>
               <h3><button type="button" className="explore-title-button" onClick={() => { setDismissError(null); setSelection({ item, specialist: currentFilter === 'specialist' }); }}>{item.title}</button></h3>
               <p className="explore-provider"><bdi>{provider(item)}</bdi><span aria-hidden="true"> · </span><bdi>{location(item)}</bdi>{item.commute_label ? <><span aria-hidden="true"> · </span><bdi>{item.commute_label}</bdi></> : null}</p>
               {(item.summary || item.description) && <p className="explore-summary">{item.summary || item.description}</p>}

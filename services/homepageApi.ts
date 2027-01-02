@@ -148,7 +148,36 @@ export interface CareerChatResponse {
   readonly data_notice?: string | null;
 }
 
+export function isSampleOpportunity(
+  item: VerifiedOpportunityItem | null | undefined,
+): boolean {
+  if (!item) return false;
+  if (item.sample === true || (item as { is_sample_data?: boolean }).is_sample_data === true) {
+    return true;
+  }
+  if (item.verification_status === 'sample_data') {
+    return true;
+  }
+  return /sample data|بيانات تجريبية/i.test(
+    `${item.title ?? ''} ${item.organization ?? ''} ${item.employer ?? ''}`,
+  );
+}
+
+export function isScholarshipOpportunity(
+  item: VerifiedOpportunityItem | null | undefined,
+): boolean {
+  if (!item) return false;
+  const kind = `${item.category ?? ''} ${item.record_type ?? ''}`.toLowerCase();
+  if (/\b(scholarship|financial_aid|assistantship|tuition_waiver)\b|منحة/.test(kind)) {
+    return true;
+  }
+  return /\b(scholarship|tuition waiver|financial aid|sibling discount|family discount|teaching assistantship)\b|منحة دراسية/i.test(
+    item.title ?? '',
+  );
+}
+
 export function isOpportunityVerified(item: VerifiedOpportunityItem): boolean {
+  if (isSampleOpportunity(item)) return false;
   return item.verification_status != null
     ? item.verification_status === 'verified'
     : item.verified === true || item.source_verified === true;

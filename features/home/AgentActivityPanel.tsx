@@ -73,6 +73,10 @@ function stepIconColor(status: AgentActivityStepStatus): string {
   }
 }
 
+function localizeCostLabel(_rawCost: string, isRTL: boolean): string {
+  return isRTL ? 'تقديري' : 'Estimate';
+}
+
 export function AgentActivityPanel({
   data,
   isLoading = false,
@@ -176,7 +180,10 @@ export function AgentActivityPanel({
             )
           : null}
         {item.cost
-          ? renderMetaField(t('activityPanel.fields.cost'), item.cost)
+          ? renderMetaField(
+              t('activityPanel.fields.cost'),
+              localizeCostLabel(item.cost, locale.isRTL),
+            )
           : null}
 
         {pct !== null && !isBlockedCard ? (
@@ -203,7 +210,9 @@ export function AgentActivityPanel({
                 step.agent ? `${t('activityPanel.fields.agent')}: ${sanitizeAgentDisplayText(step.agent)}` : null,
                 step.tool ? `${t('activityPanel.fields.tool')}: ${sanitizeAgentDisplayText(step.tool)}` : null,
                 step.time ? `${t('activityPanel.fields.time')}: ${sanitizeAgentDisplayText(step.time)}` : null,
-                step.cost ? `${t('activityPanel.fields.cost')}: ${sanitizeAgentDisplayText(step.cost)}` : null,
+                step.cost
+                  ? `${t('activityPanel.fields.cost')}: ${localizeCostLabel(step.cost, locale.isRTL)}`
+                  : null,
               ]
                 .filter(Boolean)
                 .join(' · ');

@@ -549,7 +549,15 @@ export function WorkplaceExperienceLabView({
                   : 'neutral'
             }
             icon="time-outline"
-            label={`${c('Priority', 'الأولوية')}: ${scenario.urgency}`}
+            label={`${c('Priority', 'الأولوية')}: ${
+              isRTL
+                ? scenario.urgency === 'Critical'
+                  ? 'حرجة'
+                  : scenario.urgency === 'High'
+                    ? 'عالية'
+                    : 'عادية'
+                : scenario.urgency
+            }`}
           />
         </View>
 

@@ -43,7 +43,7 @@
     "android": {
       "package": "ae.masari.mobile",
       "googleServicesFile": "./google-services.json",
-      "versionCode": 10,
+      "versionCode": 11,
       "blockedPermissions": ["android.permission.SYSTEM_ALERT_WINDOW"],
       "permissions": [
         "android.permission.RECORD_AUDIO",

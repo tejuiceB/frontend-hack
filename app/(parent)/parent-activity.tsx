@@ -104,7 +104,14 @@ export default function ParentActivityScreen(): React.JSX.Element {
       body: locale.isRTL
         ? `${deadlines.length} فرصة نشطة متابعة${nearestDays !== null ? ` (أقرب موعد خلال ${nearestDays} يوم)` : ''}.`
         : `${deadlines.length} opportunity deadline(s) active${nearestDays !== null ? ` (nearest in ${nearestDays} days)` : ''}.`,
-      badge: nearestDays !== null ? `${nearestDays}d` : 'Active',
+      badge:
+        nearestDays !== null
+          ? locale.isRTL
+            ? `${nearestDays} يوم`
+            : `${nearestDays}d`
+          : locale.isRTL
+            ? 'نشط'
+            : 'Active',
       tone: 'violet',
       icon: 'calendar-outline',
     });
@@ -266,7 +273,17 @@ export default function ParentActivityScreen(): React.JSX.Element {
                               ? 'success'
                               : 'neutral'
                         }
-                        label={act.status.toUpperCase()}
+                        label={
+                          locale.isRTL
+                            ? act.status === 'completed'
+                              ? 'مكتمل'
+                              : act.status === 'blocked'
+                                ? 'محظور'
+                                : act.status === 'failed'
+                                  ? 'فشل'
+                                  : 'قيد التنفيذ'
+                            : act.status.toUpperCase()
+                        }
                       />
                       {act.time ? (
                         <AppText variant="caption" muted>

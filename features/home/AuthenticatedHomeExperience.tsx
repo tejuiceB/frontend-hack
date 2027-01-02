@@ -19,7 +19,15 @@ import { StudentProfilePane } from '@/app/(app)/profile';
 import { WorkspaceTab } from '@/components/ui/WorkspaceTab';
 import { forEducation } from './educationFit';
 import { NafisProgrammes } from '@/features/home/OpportunityTools';
-import { applicationLinkFor, selectHomeOpportunityFeed, diverseExplore, exploreKind, extraExploreFilters } from '@/features/home/opportunityFeed';
+import {
+  applicationLinkFor,
+  deduplicateOpportunities,
+  diverseExplore,
+  exploreKind,
+  extraExploreFilters,
+  formatOpportunityCategoryLabel,
+  selectHomeOpportunityFeed,
+} from '@/features/home/opportunityFeed';
 import { LearningTabExperience } from '@/features/learning/LearningTabExperience';
 import { WorkspaceHeader, WorkspaceNavigation } from '@/features/home/WorkspaceNavigation';
 import {
@@ -47,6 +55,7 @@ import {
   type VerifiedCourseRecommendationItem,
   type VerifiedOpportunityItem,
   isOpportunityVerified,
+  isScholarshipOpportunity,
 } from '@/services/homepageApi';
 import { learningApi } from '@/services/learningApi';
 import { useStudentWorkspaceStore } from '@/store/useStudentWorkspaceStore';
@@ -276,9 +285,17 @@ export function AuthenticatedHomeExperience(): React.JSX.Element {
 
   const savedIdSet = useMemo(() => new Set(savedIds), [savedIds]);
 
-  const homeOpportunityFeed = useMemo(
-    () => selectHomeOpportunityFeed(recommendedOpportunities),
+  const nonScholarshipRecommended = useMemo(
+    () =>
+      deduplicateOpportunities(
+        recommendedOpportunities.filter((item) => !isScholarshipOpportunity(item)),
+      ),
     [recommendedOpportunities],
+  );
+
+  const homeOpportunityFeed = useMemo(
+    () => selectHomeOpportunityFeed(nonScholarshipRecommended),
+    [nonScholarshipRecommended],
   );
   const homeOpportunityItems = homeOpportunityFeed.items;
   const homeOpportunityError =
@@ -286,15 +303,31 @@ export function AuthenticatedHomeExperience(): React.JSX.Element {
 
   const filteredOpportunities = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
+    const cleanSaved = deduplicateOpportunities(
+      savedOpportunities
+        .map((rec) => rec.opportunity)
+        .filter((item) => !isScholarshipOpportunity(item)),
+    );
+    const cleanResearch = deduplicateOpportunities(
+      research.items.filter((item) => !isScholarshipOpportunity(item)),
+    );
     const sourceList: readonly VerifiedOpportunityItem[] =
       categoryFilter === 'saved'
-        ? savedOpportunities.map((rec) => rec.opportunity)
-        : categoryFilter === 'specialist' ? research.items : categoryFilter === 'all' ? diverseExplore(recommendedOpportunities) : recommendedOpportunities;
+        ? cleanSaved
+        : categoryFilter === 'specialist'
+          ? cleanResearch
+          : categoryFilter === 'all'
+            ? diverseExplore(nonScholarshipRecommended)
+            : nonScholarshipRecommended;
 
     if (!userUid || ownerUid !== userUid) return [];
     return sourceList.filter((item) => {
       if (categoryFilter !== 'all' && categoryFilter !== 'saved' && categoryFilter !== 'specialist') {
-        if (categoryFilter === 'nafis' || exploreKind(item) !== categoryFilter) {
+        if (categoryFilter === 'nafis') return false;
+        const kind = exploreKind(item);
+        if (categoryFilter === 'job') {
+          if (kind !== 'job' && kind !== 'graduate') return false;
+        } else if (kind !== categoryFilter) {
           return false;
         }
       }
@@ -717,14 +750,9 @@ export function AuthenticatedHomeExperience(): React.JSX.Element {
                         opp.organization ||
                         opp.employer ||
                         opp.provider ||
-                        'UAE Partner'
+                        (locale.isRTL ? 'جهة شريكة في الإمارات' : 'UAE Partner')
                       }
-                      category={
-                        opp.category ||
-                        opp.record_type ||
-                        opp.remote_status ||
-                        'Opportunity'
-                      }
+                      category={formatOpportunityCategoryLabel(opp, locale.isRTL)}
                       location={opp.location || opp.emirate || 'UAE'}
                       deadline={
                         opp.deadline || opp.application_deadline
@@ -929,11 +957,9 @@ export function AuthenticatedHomeExperience(): React.JSX.Element {
                         opp.organization ||
                         opp.employer ||
                         opp.provider ||
-                        'UAE Partner'
+                        (locale.isRTL ? 'جهة شريكة في الإمارات' : 'UAE Partner')
                       }
-                      category={
-                        opp.category || opp.record_type || 'Opportunity'
-                      }
+                      category={formatOpportunityCategoryLabel(opp, locale.isRTL)}
                       location={opp.location || opp.emirate || 'UAE'}
                       deadline={
                         opp.deadline || opp.application_deadline
@@ -1136,11 +1162,10 @@ export function AuthenticatedHomeExperience(): React.JSX.Element {
                         label: `${t('home.filterSaved')} (${savedOpportunities.length})`,
                       },
                       ...extraExploreFilters.map(([key,en,ar])=>({key,label:locale.isRTL?ar:en})),
-                      { key: 'competition', label: t('home.competitionFilter') },
-                      { key: 'internship', label: t('home.filterInternship') },
-                      { key: 'scholarship', label: t('home.filterScholarship') },
-                      { key: 'graduate', label: t('home.filterGraduate') },
                       { key: 'job', label: t('home.filterJob') },
+                      { key: 'internship', label: t('home.filterInternship') },
+                      { key: 'graduate', label: t('home.filterGraduate') },
+                      { key: 'competition', label: t('home.competitionFilter') },
                     ] as const
                   ).map((chip) => (
                     <FilterChip
@@ -1202,14 +1227,9 @@ export function AuthenticatedHomeExperience(): React.JSX.Element {
                     opp.organization ||
                     opp.employer ||
                     opp.provider ||
-                    'UAE Partner'
+                    (locale.isRTL ? 'جهة شريكة في الإمارات' : 'UAE Partner')
                   }
-                  category={
-                    opp.category ||
-                    opp.record_type ||
-                    opp.remote_status ||
-                    'Opportunity'
-                  }
+                  category={formatOpportunityCategoryLabel(opp, locale.isRTL)}
                   location={opp.location || opp.emirate || 'UAE'}
                   deadline={
                     opp.deadline || opp.application_deadline

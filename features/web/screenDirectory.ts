@@ -24,6 +24,7 @@ export const tools = [
   ['skills-passport','Skills passport','جواز المهارات','account','directory'],
   ['progress','My progress','تقدّمي','account','directory'],
   ['rewards','Rewards','المكافآت','account','directory'],
+  ['team','Meet the team','تعرّف على الفريق','account','directory'],
   ['settings','Settings','الإعدادات','account','account'],
 ] as const satisfies readonly (readonly [string,string,string,Section,Layout])[];
 export function screenLayout(path: string, tab: string): Layout {

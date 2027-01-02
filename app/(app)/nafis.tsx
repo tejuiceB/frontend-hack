@@ -16,7 +16,7 @@ import {
 } from '@/components/ui';
 import { useAppLocale } from '@/hooks/useAppLocale';
 import { homepageApi } from '@/services/homepageApi';
-import { NafisProgrammes, UniversityScholarships } from '@/features/home/OpportunityTools';
+import { NafisProgrammes, PrivateSectorJobsDirectory } from '@/features/home/OpportunityTools';
 import { useStudentWorkspaceStore } from '@/store/useStudentWorkspaceStore';
 import { masariColors, masariRadii, masariShadows, resolveSansFontFamily } from '@/styles/tokens';
 
@@ -66,7 +66,7 @@ export default function NafisNavigatorScreen(): React.JSX.Element {
           <NafisProgrammes />
         </View>
         <View style={[styles.card, masariShadows.card]}>
-          <UniversityScholarships
+          <PrivateSectorJobsDirectory
             onBrowseExplore={() => {
               openExploreDestination({ savedOnly: false });
               router.replace('/(app)');

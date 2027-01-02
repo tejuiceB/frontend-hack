@@ -575,6 +575,39 @@ export function ParentPortalShell({
                         );
                       },
                     )}
+                    {grp === 'governance' ? (
+                      <TouchTarget
+                        accessibilityLabel={
+                          locale.isRTL ? 'تعرّف على الفريق' : 'Meet the team'
+                        }
+                        onPress={() => {
+                          setDrawerOpen(false);
+                          portal.clearFeedback();
+                          router.push('/team' as Href);
+                        }}
+                        style={[
+                          styles.drawerItem,
+                          { flexDirection: locale.rowDirection },
+                        ]}>
+                        <Ionicons
+                          name="people-outline"
+                          size={19}
+                          color={masariColors.textSecondary}
+                        />
+                        <AppText
+                          variant="bodySmall"
+                          weight="500"
+                          style={[
+                            styles.flexOne,
+                            {
+                              textAlign: locale.textAlignStart,
+                              color: masariColors.textPrimary,
+                            },
+                          ]}>
+                          {locale.isRTL ? 'تعرّف على الفريق' : 'Meet the team'}
+                        </AppText>
+                      </TouchTarget>
+                    ) : null}
                   </View>
                 ))}
               </ScrollView>

@@ -115,13 +115,22 @@ export function ParentApplicationsSection({
                           ? locale.isRTL
                             ? 'بانتظار توقيع ولي الأمر'
                             : 'NEEDS PARENT SIGN-OFF'
-                          : draft.status
+                          : locale.isRTL
+                            ? draft.status === 'DRAFT'
+                              ? 'مسودة'
+                              : draft.status === 'REPLAN'
+                                ? 'إعادة مطابقة'
+                                : draft.status === 'DECLINED_BY_PARENT'
+                                  ? 'رفضه ولي الأمر'
+                                  : draft.status
+                            : draft.status
                     }
                   />
                 </View>
 
                 <AppText variant="caption" muted style={{ textAlign: locale.textAlignStart }}>
-                  {draft.organization} · {draft.recipient}
+                  {draft.organization} · {draft.recipient}{' '}
+                  {locale.isRTL ? '(صندوق اختبار محاكي)' : '(simulated test inbox)'}
                 </AppText>
 
                 <View style={[styles.chipsRow, { flexDirection: locale.rowDirection }]}>
@@ -168,7 +177,19 @@ export function ParentApplicationsSection({
                       </AppText>
                       <StatusBadge
                         tone={draft.last_reply.type === 'interview' ? 'success' : 'violet'}
-                        label={draft.last_reply.status}
+                        label={
+                          locale.isRTL
+                            ? draft.last_reply.status === 'INTERVIEW_INVITED'
+                              ? 'دعوة لمقابلة'
+                              : draft.last_reply.status === 'NEEDS_MORE_INFO'
+                                ? 'طلب معلومات'
+                                : draft.last_reply.status === 'POSITION_FILLED'
+                                  ? 'اكتمل الشاغر'
+                                  : draft.last_reply.status === 'BLOCKED_INJECTION'
+                                    ? 'تم الحظر'
+                                    : draft.last_reply.status
+                            : draft.last_reply.status
+                        }
                       />
                     </View>
                     <AppText variant="caption" style={{ textAlign: locale.textAlignStart }}>
@@ -277,7 +298,11 @@ export function ParentApplicationsSection({
                         icon="checkmark-circle-outline"
                         loading={busy}
                         disabled={busy}
-                        label={locale.isRTL ? 'اعتماد الإرسال' : 'Approve Sending'}
+                        label={
+                          locale.isRTL
+                            ? 'اعتماد الإرسال لصندوق الاختبار المحاكي'
+                            : 'Approve Simulated Test Send'
+                        }
                         onPress={() => onDecide(draft.app_id, true, draft.fingerprint)}
                         style={styles.actionBtnCol}
                       />

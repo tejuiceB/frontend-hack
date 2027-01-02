@@ -33,6 +33,7 @@ const parentToolSections = [
     rows: [
       ['/parent-controls', '/(parent)/parent-controls', 'Guardian Controls', 'صلاحيات وإعدادات الوصي'],
       ['/consent', '/(parent)/consent', 'Consent Agreement', 'وثيقة الموافقة القانونية'],
+      ['/team', '/team', 'Meet the team', 'تعرّف على الفريق'],
     ],
   },
 ] as const;
@@ -107,7 +108,7 @@ export function AtlasMenu({ ar, onNavigate }: { ar: boolean; onNavigate: () => v
     <nav className="atlas-tools" aria-label={ar ? 'أدوات المساحة' : 'Workspace tools'}>
       {(Object.keys(sectionNames) as (keyof typeof sectionNames)[]).map(section => {
         const rows = matching.filter(row => row[3] === section);
-        return rows.length > 0 && <section key={section}><h2>{sectionNames[section][ar ? 1 : 0]}</h2>{rows.map(([slug, en, label]) => <Link key={slug} href={`/(app)/${slug}`} asChild><a aria-current={path === `/${slug}` ? 'page' : undefined} onClick={onNavigate}>{ar ? label : en}</a></Link>)}</section>;
+        return rows.length > 0 && <section key={section}><h2>{sectionNames[section][ar ? 1 : 0]}</h2>{rows.map(([slug, en, label]) => <Link key={slug} href={(slug === 'team' ? '/team' : `/(app)/${slug}`) as any} asChild><a aria-current={path === `/${slug}` ? 'page' : undefined} onClick={onNavigate}>{ar ? label : en}</a></Link>)}</section>;
       })}
       {!matching.length && <p role="status">{ar ? 'لا توجد أدوات مطابقة.' : 'No matching tools.'}</p>}
       <section><h2>{ar ? 'ولي الأمر' : 'Guardian'}</h2><Link href="/(parent)/portal" asChild><a onClick={onNavigate}>{ar ? 'بوابة ولي الأمر' : 'Parent portal'}</a></Link></section>

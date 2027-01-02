@@ -1,4 +1,4 @@
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { Linking, StyleSheet, TextInput, View } from 'react-native';
@@ -47,10 +47,35 @@ type MatchResponse = {
   reason: string;
 };
 
-function ApprovalLockWorkspace({ owner }: { owner: string }) {
+function translateDraftStatus(status: string, isRTL: boolean): string {
+  if (!isRTL) return status;
+  switch (status) {
+    case 'DRAFT':
+      return 'مسودة';
+    case 'SENT':
+      return 'تم الإرسال';
+    case 'REPLAN':
+      return 'إعادة مطابقة';
+    case 'DECLINED_BY_PARENT':
+      return 'رفضه ولي الأمر';
+    default:
+      return status;
+  }
+}
+
+function ApprovalLockWorkspace({
+  owner,
+  autoMatch,
+  targetCareer,
+}: {
+  owner: string;
+  autoMatch?: boolean;
+  targetCareer?: string;
+}) {
   const locale = useAppLocale();
   const router = useRouter();
   const qc = useQueryClient();
+  const autoMatchedKeyRef = React.useRef('');
   const [editingDraftId, setEditingDraftId] = React.useState('');
   const [editBody, setEditBody] = React.useState('');
   const [replyTextByDraft, setReplyTextByDraft] = React.useState<Record<string, string>>({});
@@ -74,20 +99,23 @@ function ApprovalLockWorkspace({ owner }: { owner: string }) {
   };
 
   const generateDraft = useMutation({
-    mutationFn: async () => {
+    mutationFn: async (careerOverride?: string) => {
       const match = await apiClient.request<
         MatchResponse,
-        { max_commute_minutes: number }
+        { max_commute_minutes: number; target_career?: string }
       >('/api/v1/applications/match', {
         method: 'POST',
-        body: { max_commute_minutes: 45 },
+        body: {
+          max_commute_minutes: 30,
+          ...(careerOverride ? { target_career: careerOverride } : {}),
+        },
       });
       if (!match.listing_id) {
         throw new Error(
           match.reason ||
             (locale.isRTL
-              ? 'لا توجد فرص مطابقة متاحة حالياً.'
-              : 'No new eligible verified opportunities remain to draft.'),
+              ? 'لا توجد فرص تدريب جديدة مطابقة ضمن حد التنقل 30 دقيقة.'
+              : 'No new eligible internships remain within the 30-minute commute limit.'),
         );
       }
       return apiClient.request<
@@ -109,6 +137,20 @@ function ApprovalLockWorkspace({ owner }: { owner: string }) {
     },
     onError: (err) => setNotice(err.message),
   });
+
+  React.useEffect(() => {
+    const matchKey = `${owner}:${autoMatch ? '1' : '0'}:${targetCareer ?? ''}`;
+    if (
+      autoMatch &&
+      owner &&
+      autoMatchedKeyRef.current !== matchKey &&
+      !draftsQuery.isPending &&
+      !generateDraft.isPending
+    ) {
+      autoMatchedKeyRef.current = matchKey;
+      generateDraft.mutate(targetCareer);
+    }
+  }, [autoMatch, targetCareer, owner, draftsQuery.isPending, generateDraft]);
 
   const saveEdit = useMutation({
     mutationFn: ({ appId, body }: { appId: string; body: string }) =>
@@ -141,8 +183,8 @@ function ApprovalLockWorkspace({ owner }: { owner: string }) {
             ? 'تم اعتماد الطالب. بانتظار اعتماد ولي الأمر في بوابة ولي الأمر.'
             : 'Student approved! Now waiting for parent approval in the Parent Portal.'
           : locale.isRTL
-            ? 'تم اعتماد الطالب ويمكن الإرسال الآن.'
-            : 'Student approved — ready to send to verified test inbox.',
+            ? 'تم اعتماد الطالب — جاهز للإرسال إلى صندوق الاختبار المحاكي (بدون إرسال بريد خارجي).'
+            : 'Student approved — ready to send to the simulated test inbox (no external email sent).',
       );
       await refreshAll();
     },
@@ -158,8 +200,8 @@ function ApprovalLockWorkspace({ owner }: { owner: string }) {
     onSuccess: async () => {
       setNotice(
         locale.isRTL
-          ? 'تم إرسال الطلب بأمان إلى صندوق الاختبار الموثق.'
-          : 'Application sent safely to verified test inbox!',
+          ? 'تم التسليم إلى صندوق الاختبار المحاكي داخل المنصة (لا يُرسل بريد خارجي).'
+          : 'Delivered to internal simulated test inbox (no external email sent).',
       );
       await refreshAll();
     },
@@ -230,18 +272,18 @@ function ApprovalLockWorkspace({ owner }: { owner: string }) {
       </View>
       <AppText variant="caption" muted style={{ textAlign: locale.textAlignStart }}>
         {locale.isRTL
-          ? 'يطابق فرصة موثقة، يجهز سيرة ذاتية من صفحة واحدة ورسالة بريد إلكتروني، ويتطلب موافقة الطالب وولي الأمر (لمن هم دون 18) قبل الإرسال.'
-          : 'Matches a verified UAE internship, prepares a 1-page teen-safe CV + 90–140 word email, and enforces student + under-18 parent approval before sending.'}
+          ? 'يطابق فرصة تدريب مناسبة للعمر (ضمن تنقل 30 دقيقة)، ويجهز سيرة ذاتية من صفحة واحدة ورسالة بريد إلكتروني، ويتطلب موافقة الطالب وولي الأمر (لمن هم دون 18) قبل الإرسال إلى صندوق الاختبار المحاكي.'
+          : 'Finds an age-eligible internship (within a 30-min commute), prepares a 1-page teen-safe CV + 90–140 word email, and enforces student + under-18 parent approval before delivering to the simulated test inbox.'}
       </AppText>
       <PrimaryButton
         icon="sparkles-outline"
         loading={generateDraft.isPending}
         label={
           locale.isRTL
-            ? 'مطابقة فرصة وتجهيز مسودة التقديم'
-            : 'Match Verified Internship & Create Draft'
+            ? 'اعثر على تدريبي العملي وجهّز المسودة'
+            : 'Find My Internship & Create Draft'
         }
-        onPress={() => generateDraft.mutate()}
+        onPress={() => generateDraft.mutate(targetCareer)}
       />
       {notice ? (
         <AppText variant="caption" weight="600" style={{ color: masariColors.primary }}>
@@ -311,11 +353,12 @@ function ApprovalLockWorkspace({ owner }: { owner: string }) {
                       ? 'error'
                       : 'primary'
               }
-              label={d.status}
+              label={translateDraftStatus(d.status, locale.isRTL)}
             />
           </View>
           <AppText variant="caption" muted>
-            {d.organization} · {d.recipient}
+            {d.organization} · {d.recipient}{' '}
+            {locale.isRTL ? '(صندوق اختبار محاكي)' : '(simulated test inbox)'}
           </AppText>
           <AppText variant="caption" weight="600">
             {d.subject}
@@ -342,15 +385,34 @@ function ApprovalLockWorkspace({ owner }: { owner: string }) {
           <View style={[styles.rowBetween, { flexDirection: locale.rowDirection }]}>
             <StatusBadge
               tone={d.student_approved ? 'success' : 'neutral'}
-              label={d.student_approved ? 'Student ✓' : 'Student Pending'}
+              label={
+                d.student_approved
+                  ? locale.isRTL
+                    ? 'موافقة الطالب ✓'
+                    : 'Student ✓'
+                  : locale.isRTL
+                    ? 'بانتظار موافقة الطالب'
+                    : 'Student Pending'
+              }
             />
             {d.parent_approval_required ? (
               <StatusBadge
                 tone={d.parent_approved ? 'success' : 'warning'}
-                label={d.parent_approved ? 'Parent ✓' : 'Parent Portal Required'}
+                label={
+                  d.parent_approved
+                    ? locale.isRTL
+                      ? 'موافقة ولي الأمر ✓'
+                      : 'Parent ✓'
+                    : locale.isRTL
+                      ? 'يتطلب موافقة ولي الأمر'
+                      : 'Parent Portal Required'
+                }
               />
             ) : (
-              <StatusBadge tone="primary" label="18+ Self-Approval" />
+              <StatusBadge
+                tone="primary"
+                label={locale.isRTL ? 'موافقة ذاتية 18+' : '18+ Self-Approval'}
+              />
             )}
           </View>
 
@@ -359,7 +421,15 @@ function ApprovalLockWorkspace({ owner }: { owner: string }) {
               <SecondaryButton
                 compact
                 icon="create-outline"
-                label={editingDraftId === d.app_id ? 'Cancel Edit' : 'Edit Email Draft'}
+                label={
+                  editingDraftId === d.app_id
+                    ? locale.isRTL
+                      ? 'إلغاء التعديل'
+                      : 'Cancel Edit'
+                    : locale.isRTL
+                      ? 'تعديل مسودة الرسالة'
+                      : 'Edit Email Draft'
+                }
                 onPress={() => {
                   setEditingDraftId(editingDraftId === d.app_id ? '' : d.app_id);
                   setEditBody(d.body);
@@ -395,8 +465,8 @@ function ApprovalLockWorkspace({ owner }: { owner: string }) {
                 }
                 label={
                   locale.isRTL
-                    ? 'إرسال إلى صندوق الاختبار الموثق'
-                    : 'Send to Verified Test Inbox'
+                    ? 'إرسال إلى صندوق الاختبار المحاكي (بدون بريد خارجي)'
+                    : 'Send to Simulated Test Inbox (No External Email Sent)'
                 }
                 onPress={() => sendDraft.mutate(d.app_id)}
               />
@@ -452,6 +522,7 @@ export default function ApplicationTrackerScreen(): React.JSX.Element {
   const { t } = useTranslation('common');
   const locale = useAppLocale();
   const router = useRouter();
+  const params = useLocalSearchParams<{ autoMatch?: string; career?: string }>();
   const owner = useStudentWorkspaceStore((s) => s.ownerUid);
   const client = useQueryClient();
   const key = ['tracked-applications', owner];
@@ -521,7 +592,13 @@ export default function ApplicationTrackerScreen(): React.JSX.Element {
         </AppText>
 
         <OpportunityWatch />
-        {owner ? <ApprovalLockWorkspace owner={owner} /> : null}
+        {owner ? (
+          <ApprovalLockWorkspace
+            owner={owner}
+            autoMatch={params.autoMatch === '1'}
+            targetCareer={params.career}
+          />
+        ) : null}
         {(save.error || records.error) && (
           <AppText accessibilityRole="alert">
             {(save.error || records.error)?.message}

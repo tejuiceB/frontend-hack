@@ -18,6 +18,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   AppHeader,
   AppText,
+  PrimaryButton,
   SecondaryButton,
   TouchTarget,
 } from '@/components/ui';
@@ -39,6 +40,30 @@ import {
 export default function GuidanceScreen(): React.JSX.Element | null {
   const { session } = useAuth();
   return session?.uid ? <CareerAssistantConversationScreen key={session.uid} /> : null;
+}
+
+function inferChatCareerFocus(turns: readonly { role: string; content: string }[]): string {
+  const recentText = turns
+    .slice(-4)
+    .map((m) => m.content)
+    .join(' ')
+    .toLowerCase();
+  const rules: readonly [RegExp, string][] = [
+    [/\b(cybersecurity|cyber|phishing|soc|security)\b|سيبراني|أمن المعلومات/, 'Cybersecurity'],
+    [/\b(bank|banking|finance|financial|audit|compliance|insurance|fab|mashreq|cbd|zurich)\b|مصرف|بنك|مالية|تأمين|امتثال/, 'Banking & Finance'],
+    [/\b(retail|luxury|e-commerce|ecommerce|merchandising|fashion|marketing|brand|futtaim|chalhoub|landmark)\b|تجزئة|فاخرة|تجارة إلكترونية|تسويق/, 'Retail, Brand Marketing & E-Commerce'],
+    [/\b(aviation|logistics|supply chain|cargo|freight|procurement|dnata|aramex|dhl|dp world)\b|طيران|لوجست|إمداد|شحن|مشتريات/, 'Logistics & Aviation Operations'],
+    [/\b(hospitality|hotel|tourism|guest|real estate|property|events|emaar|aldar|jumeirah|rotana)\b|ضيافة|فنادق|سياحة|عقار|فعاليات/, 'Hospitality & Guest Operations'],
+    [/\b(emiratisation|human resources|\bhr\b|talent|government relations|\bpro\b|office manager)\b|توطين|موارد بشرية|علاقات حكومية/, 'Human Resources & Office Operations'],
+    [/\b(health|clinic|medical|hospital|patient|pharmacy|nursing)\b|صحة|عيادة|طبي|تمريض/, 'Health Data'],
+    [/\b(robotics|iot|arduino|sensor|solar|clean energy)\b|روبوت|طاقة/, 'Robotics'],
+    [/\b(data analyst|analytics|sql|spreadsheet|excel|bi)\b|تحليل بيانات|بيانات/, 'Data Analysis'],
+    [/\b(ai|artificial intelligence|cloud|software|coding|web|python|g42|microsoft|accenture)\b|ذكاء اصطناعي|برمج|سحاب/, 'AI & Software'],
+  ];
+  for (const [pattern, track] of rules) {
+    if (pattern.test(recentText)) return track;
+  }
+  return '';
 }
 
 function CareerAssistantConversationScreen(): React.JSX.Element {
@@ -289,6 +314,36 @@ function CareerAssistantConversationScreen(): React.JSX.Element {
             })
           )}
 
+          {!assistantSending && assistantTurns.some((m) => m.role !== 'user') ? (
+            <View style={[styles.nextStepBar, { flexDirection: rowDir }]}>
+              <PrimaryButton
+                compact
+                icon="briefcase-outline"
+                label={
+                  locale.isRTL
+                    ? 'اعثر على تدريبي العملي'
+                    : 'Find my internship'
+                }
+                onPress={() => {
+                  const career = inferChatCareerFocus(assistantTurns);
+                  router.push({
+                    pathname: '/(app)/applications',
+                    params: career ? { autoMatch: '1', career } : { autoMatch: '1' },
+                  });
+                }}
+              />
+              <SecondaryButton
+                compact
+                icon="ribbon-outline"
+                label={
+                  locale.isRTL
+                    ? 'جرّب مهمة مهارة عملية'
+                    : 'Practice skill task'
+                }
+                onPress={() => router.push('/(app)/skills-passport')}
+              />
+            </View>
+          ) : null}
           {!assistantSending && <SecondaryButton compact icon="map-outline" label={locale.isRTL ? 'أدوات استكشاف المسار' : 'Career exploration tools'} onPress={() => setShowResources(v => !v)} />}
           {!assistantSending && showResources && <GuidanceVisuals threadId={chat.thread.id} language={locale.language} />}
           {assistantSending ? (
@@ -491,6 +546,12 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     gap: 6,
     marginTop: 4,
+  },
+  nextStepBar: {
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 2,
   },
   sourceChip: {
     alignItems: 'center',
